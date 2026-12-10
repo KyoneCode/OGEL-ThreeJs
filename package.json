@@ -1,0 +1,19 @@
+{
+  "name": "brick-builder",
+  "version": "0.1.0",
+  "description": "Build with plastic bricks in three.js and turn any build into a seed that animates as a hero background.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.2"
+  },
+  "private": true,
+  "type": "module"
+}
