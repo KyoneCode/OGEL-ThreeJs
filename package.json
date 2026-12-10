@@ -2,19 +2,66 @@
   "name": "brick-builder",
   "version": "0.1.0",
   "description": "Build with plastic bricks in three.js and turn any build into a seed that animates as a hero background.",
+  "keywords": [
+    "three.js",
+    "threejs",
+    "web-component",
+    "hero",
+    "background",
+    "bricks",
+    "3d",
+    "animation"
+  ],
+  "license": "MIT",
+  "author": "KyoneCode (https://github.com/KyoneCode)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/KyoneCode/OGEL-ThreeJs.git"
+  },
+  "homepage": "https://github.com/KyoneCode/OGEL-ThreeJs#readme",
+  "bugs": {
+    "url": "https://github.com/KyoneCode/OGEL-ThreeJs/issues"
+  },
+  "type": "module",
+  "main": "./dist/brick-hero.js",
+  "module": "./dist/brick-hero.js",
+  "types": "./types/brick-hero.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/brick-hero.d.ts",
+      "default": "./dist/brick-hero.js"
+    },
+    "./seed": {
+      "types": "./types/seed.d.ts",
+      "default": "./dist/seed.js"
+    },
+    "./standalone": {
+      "types": "./types/brick-hero.d.ts",
+      "default": "./dist/brick-hero.standalone.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "types"
+  ],
+  "sideEffects": [
+    "./dist/brick-hero.js",
+    "./dist/brick-hero.standalone.js"
+  ],
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build -c vite.lib.config.js && vite build -c vite.lib.config.js --mode standalone",
+    "build:site": "vite build",
     "preview": "vite preview",
-    "test": "node --test"
+    "test": "node --test",
+    "prepublishOnly": "npm test && npm run build"
   },
-  "license": "MIT",
-  "dependencies": {
-    "three": "^0.187.0"
+  "peerDependencies": {
+    "three": ">=0.170.0"
   },
   "devDependencies": {
+    "three": "^0.187.0",
     "vite": "^8.4.2"
-  },
-  "private": true,
-  "type": "module"
+  }
 }

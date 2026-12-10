@@ -1,18 +1,61 @@
 # Brick Builder
 
-Build with shiny plastic bricks on a 20×20 stud baseplate in three.js. Later steps
-turn any build into a **seed** string that a website can drop in as an animated hero background.
+Build with shiny plastic bricks on a stud baseplate in three.js, save the build as a short
+**seed** string, and drop it into any website as an animated hero background with one tag:
 
-> Status: step 2 of 4 (builder + seeds). The hero player and the npm package come next.
+```html
+<script type="module" src="https://cdn.jsdelivr.net/npm/brick-builder@0.1/dist/brick-hero.standalone.js"></script>
 
-## Run it
+<brick-hero seed="bb1.AAwDEAQDAwAMCAMDAwAGBAQG" loop></brick-hero>
+```
+
+## Run the builder
 
 ```bash
 npm install
 npm run dev
 ```
 
-Then open the URL Vite prints (usually http://localhost:5173).
+Then open the URL Vite prints (usually http://localhost:5173). Build something, open
+**Share**, and copy the seed.
+
+To host the builder and the hero demo yourself (GitHub Pages, Netlify, any static host):
+`npm run build:site` writes a static site to `build/site/`.
+
+## Use the hero on your site
+
+**With a bundler (Vite, webpack, Next.js, …)**, install it next to three.js, so your page loads
+three.js only once:
+
+```bash
+npm install brick-builder three
+```
+
+```js
+import 'brick-builder';                                   // registers <brick-hero>
+import { decodeSeed, encodeSeed } from 'brick-builder/seed'; // optional: work with seeds in code
+```
+
+**Without a build step**, load the standalone file (three.js is bundled in, ~157 kB gzipped)
+from a CDN or copy it from `dist/` to your own server:
+
+```html
+<script type="module" src="https://cdn.jsdelivr.net/npm/brick-builder@0.1/dist/brick-hero.standalone.js"></script>
+```
+
+Then put the tag where the background goes. It fills its parent, so give the parent a size:
+
+```html
+<section style="position:relative; height:100vh">
+  <brick-hero seed="bb1.…" loop style="position:absolute; inset:0"></brick-hero>
+  <h1 style="position:relative">Your headline</h1>
+</section>
+```
+
+It's a standard web component, so it works the same in React, Vue, Svelte or plain HTML
+(in React 19 pass attributes as usual: `<brick-hero seed={seed} loop="" />`). Load it in the
+browser only (for Next.js, import it inside a client component or `useEffect`). TypeScript
+types are included.
 
 ## Controls
 
@@ -83,12 +126,6 @@ Plays a seed as an animated background: bricks drop in bottom layer first, the c
 orbits, and with `loop` the build comes apart and starts again. Visitors only watch; the page
 scrolls normally over it. Try it with **Share → Preview as hero**, or open `hero.html`.
 
-```html
-<script type="module" src="/src/player/brick-hero.js"></script>
-
-<brick-hero seed="bb1.…" loop orbit="6" style="position:absolute; inset:0"></brick-hero>
-```
-
 | Attribute | Default | What it does |
 |---|---|---|
 | `seed` | | the build to play (change it to play another) |
@@ -132,9 +169,21 @@ src/
     brick-hero.js  the <brick-hero> web component
   main.js          builder page (index.html)
 hero.html          hero demo page
+types/             TypeScript types for the package
+vite.config.js     builder site build (npm run build:site -> build/site/)
+vite.lib.config.js package build (npm run build -> dist/)
 test/
   seed.test.mjs    round-trip and error tests (npm test)
 ```
+
+## Publishing (maintainers)
+
+1. Bump `version` in `package.json`.
+2. `npm publish` (runs the tests and `npm run build` first). jsDelivr and unpkg serve the
+   files a few minutes later.
+
+`npm pack --dry-run` shows exactly what goes into the package (`dist/`, `types/`, README,
+LICENSE).
 
 ## License
 
