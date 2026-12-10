@@ -205,8 +205,12 @@ Brick Builder is **free for noncommercial use** under the
 [PolyForm Noncommercial License 1.0.0](LICENSE): personal projects, learning, schools,
 hobby sites, research and charities are all fine.
 
-**Commercial use?** Using it on a business website, in a paid product or in client work needs a
-commercial license. Contact: tiogamersjuga@gmail.com
+**The hero player is free on any website, commercial ones included.** An Additional Permission
+in the [LICENSE](LICENSE) lets anyone use the unmodified `<brick-hero>` player from the npm
+package or a CDN to show builds on their site, free of charge. Setting its attributes and
+bundling it with your site is fine; changing its code, or selling or redistributing it on its own
+or inside a developer product (library, template, theme, plugin, site builder), is not.
 
-Versions published before this change (npm `brick-builder@0.1.0`) were released under the MIT
-license, and anyone who got those copies keeps the MIT terms for them.
+**Other commercial use?** Modifying the code, using the builder in a commercial product, or
+anything else the Additional Permission doesn't cover needs a commercial license.
+Contact: tiogamersjuga@gmail.com

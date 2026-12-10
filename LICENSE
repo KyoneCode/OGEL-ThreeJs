@@ -1,9 +1,45 @@
 Required Notice: Copyright (c) 2026 KyoneCode (https://github.com/KyoneCode)
 
-Brick Builder is free for noncommercial use under the PolyForm Noncommercial
-License 1.0.0 below. Commercial use (for example on a business website, in a
-paid product, or in client work) needs a separate commercial license.
-Commercial licenses: tiogamersjuga@gmail.com
+Brick Builder is licensed under the PolyForm Noncommercial License 1.0.0 (below),
+together with the Additional Permission that follows. Any other commercial use
+needs a separate commercial license. Commercial licenses: tiogamersjuga@gmail.com
+
+----------------------------------------------------------------------------
+
+## Additional Permission: Hero Player
+
+This Additional Permission is a separate grant from the licensor. It adds to,
+and does not change, the PolyForm Noncommercial License 1.0.0 below.
+
+The "hero player" means the <brick-hero> web component as published by the
+licensor in the brick-builder npm package: the files in its dist/ and types/
+folders, whether installed from npm or loaded from a CDN that serves that
+package.
+
+In addition to your licenses under the PolyForm Noncommercial License 1.0.0,
+the licensor grants you a free, worldwide, non-exclusive permission to use the
+hero player on any website or web application, including for commercial
+purposes, to display builds (seeds), as long as you follow these conditions:
+
+1. You use the hero player unmodified. Setting its documented attributes,
+   calling its documented methods and listening to its events is not a
+   modification, and neither is bundling or minifying it as part of your own
+   site's normal build.
+
+2. You do not sell, sublicense or redistribute the hero player on its own, or
+   as part of a library, framework, template, theme, plugin, website builder
+   or other product for developers. Serving it to your own site's visitors as
+   part of your site is allowed.
+
+3. You keep the Required Notice above, and the license terms or the URL for
+   them, with any copy of the hero player that you distribute as part of your
+   site, as the Notices section below requires.
+
+This Additional Permission does not cover the builder (the brick-building
+editor), the website, the scripts or any other part of the software, and it
+does not permit changing the hero player's code. Those remain available only
+under the PolyForm Noncommercial License 1.0.0. Any other commercial use needs
+a separate commercial license from the licensor.
 
 ----------------------------------------------------------------------------
 
