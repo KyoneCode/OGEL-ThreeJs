@@ -233,10 +233,22 @@ export class Stage {
     }
   }
 
+  /**
+   * Free everything this stage created on the GPU. (Brick geometries and color materials are a
+   * small shared cache, bounded by the catalog, so they stay for the next stage on the page.)
+   */
   dispose() {
     this._ro.disconnect();
     this.renderer.setAnimationLoop(null);
+    this._onFrame.clear();
     this.controls?.dispose();
+    const { body, studs } = this.baseplate.userData;
+    body.geometry.dispose();
+    body.material.dispose();
+    studs.dispose();
+    this.scene.environment?.dispose();
+    this.sun.shadow.dispose();
+    if (this.floor) { this.floor.geometry.dispose(); this.floor.material.dispose(); }
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

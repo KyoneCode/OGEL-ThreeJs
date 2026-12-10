@@ -25,6 +25,31 @@ import { BRICK_TYPES, COLORS } from './constants.js';
 export const SEED_PREFIX = 'bb1.';
 const FLAG_DEFLATE = 1;
 
+/**
+ * Safety limits for builds that come from outside (seeds, JSON files, saved data).
+ *  - HARD: physically impossible to render; always refused, even if someone "agrees".
+ *  - WARN: probably laggy or may crash a weaker device; the builder asks before loading,
+ *          and the hero player refuses unless the site developer opts in.
+ */
+export const LIMITS = {
+  HARD: { size: 4096, bricks: 200_000, y: 10_000, bytes: 16 * 1024 * 1024 },
+  WARN: { size: 1000, bricks: 20_000 },
+};
+
+function checkHardLimits(size, count) {
+  const H = LIMITS.HARD;
+  if (size > H.size) throw new Error(`Plate is ${size}×${size}: more than any browser can draw (limit ${H.size}×${H.size})`);
+  if (count > H.bricks) throw new Error(`Build has ${count.toLocaleString()} bricks: more than any browser can draw (limit ${H.bricks.toLocaleString()})`);
+}
+
+/** Plain-language reasons a (valid) build may be too heavy, or [] if it looks fine. */
+export function heavyBuildWarnings({ size, bricks }) {
+  const out = [];
+  if (size > LIMITS.WARN.size) out.push(`a ${size}×${size} plate (${(size * size).toLocaleString()} studs)`);
+  if (bricks.length > LIMITS.WARN.bricks) out.push(`${bricks.length.toLocaleString()} bricks`);
+  return out;
+}
+
 /* ------------------------------------------------------------ varints */
 
 function writeVarint(out, n) {
@@ -47,7 +72,7 @@ function reader(bytes) {
         n += (b & 0x7f) * mul;
         if (!(b & 0x80)) return n;
         mul *= 128;
-        if (mul > 2 ** 49) throw new Error('Seed has a number that is too large');
+        if (mul > 2 ** 42) throw new Error('Seed has a number that is too large');
       }
     },
     get done() { return i >= bytes.length; },
@@ -77,12 +102,28 @@ function fromBase64Url(text) {
 
 const canCompress = typeof CompressionStream === 'function' && typeof DecompressionStream === 'function';
 
-async function pipe(bytes, stream) {
-  const res = new Response(new Blob([bytes]).stream().pipeThrough(stream));
-  return new Uint8Array(await res.arrayBuffer());
+/** Run bytes through a (de)compression stream, stopping early past maxBytes (zip-bomb guard). */
+async function pipe(bytes, stream, maxBytes = Infinity) {
+  const reader = new Blob([bytes]).stream().pipeThrough(stream).getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > maxBytes) {
+      reader.cancel().catch(() => {});
+      throw new Error('Seed unpacks to far more data than any real build');
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let o = 0;
+  for (const c of chunks) { out.set(c, o); o += c.length; }
+  return out;
 }
 const deflate = (b) => pipe(b, new CompressionStream('deflate-raw'));
-const inflate = (b) => pipe(b, new DecompressionStream('deflate-raw'));
+const inflate = (b) => pipe(b, new DecompressionStream('deflate-raw'), LIMITS.HARD.bytes);
 
 /* ------------------------------------------------------------ build validation */
 
@@ -92,8 +133,10 @@ const inflate = (b) => pipe(b, new DecompressionStream('deflate-raw'));
  */
 export function normalizeBuild(build) {
   const size = build?.size;
+  const H = LIMITS.HARD;
   if (!Number.isInteger(size) || size < 1) throw new Error('Build has no valid plate size');
   if (!Array.isArray(build.bricks)) throw new Error('Build has no brick list');
+  checkHardLimits(size, build.bricks.length);
   const bricks = build.bricks.map((b, i) => {
     const { t, c, x, z, y } = b;
     const r = b.r ?? 0;
@@ -104,6 +147,7 @@ export function normalizeBuild(build) {
     for (const [k, v] of Object.entries({ x, z, y })) {
       if (!Number.isInteger(v) || v < 0) throw bad(`bad ${k} position ${v}`);
     }
+    if (y > H.y) throw bad(`is ${y} plates up, far above any real build`);
     const type = BRICK_TYPES[t];
     const w = r & 1 ? type.d : type.w, d = r & 1 ? type.w : type.d;
     if (x + w > size || z + d > size) throw bad(`sits outside the ${size}x${size} plate`);
@@ -153,12 +197,16 @@ export async function decodeSeed(seed) {
   let body = bytes.subarray(1);
   if (flags & FLAG_DEFLATE) {
     if (!canCompress) throw new Error('This browser cannot read compressed seeds');
-    try { body = await inflate(body); } catch { throw new Error('Seed is damaged'); }
+    try { body = await inflate(body); } catch (err) {
+      throw err.message.includes('far more data') ? err : new Error('Seed is damaged');
+    }
   }
   const rd = reader(body);
   const size = rd.varint();
   const count = rd.varint();
-  if (count > body.length) throw new Error('Seed is damaged');
+  // Check the header before decoding thousands of bricks.
+  checkHardLimits(size, count);
+  if (count * 5 > body.length) throw new Error('Seed is damaged');
   const bricks = [];
   for (let i = 0; i < count; i++) {
     const tr = rd.varint();

@@ -65,6 +65,16 @@ const seed = await encodeSeed({ size: 20, bricks: [{ t: 4, c: 4, x: 8, z: 8, y: 
 const build = await decodeSeed(seed); // { size, bricks }
 ```
 
+### Safety with seeds from other people
+
+Seeds and JSON are fully decoded and checked **before anything is drawn**:
+
+- **Impossible builds are always refused**, with a plain error. That means a plate over 4096×4096, more than 200,000 bricks, absurd heights, or seeds that unpack to more than 16 MB (decompression bombs).
+- **Heavy but possible builds** (plate over 1000×1000 or more than 20,000 bricks) show a warning in the builder, and only load after you press **Load anyway**. Settings asks the same way before setting a plate over 1000.
+- **Autosaves are checked the same way**, so a broken or tampered save can't break the page.
+
+Limits live in `LIMITS` in `src/core/seed.js`.
+
 Run the seed tests with `npm test`.
 
 ## Code layout

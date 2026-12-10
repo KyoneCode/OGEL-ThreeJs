@@ -13,7 +13,7 @@ function randomBuild(size, count) {
 }
 
 test('round-trips builds of many sizes, order preserved', async () => {
-  for (const [size, count] of [[20, 0], [20, 1], [20, 50], [20, 400], [64, 300], [500, 200], [5000, 50]]) {
+  for (const [size, count] of [[20, 0], [20, 1], [20, 50], [20, 400], [64, 300], [500, 200], [4000, 50]]) {
     const build = randomBuild(size, count);
     const seed = await encodeSeed(build);
     assert.ok(seed.startsWith(SEED_PREFIX));
@@ -44,4 +44,33 @@ test('JSON round-trip', async () => {
   const b = randomBuild(32, 40);
   assert.deepEqual(buildFromJSON(buildToJSON(b)), b);
   assert.throws(() => buildFromJSON('{"format":"other"}'), /not a Brick Builder file/);
+});
+
+test('hard limits stop impossible and bomb seeds before they render', async () => {
+  const { LIMITS } = await import('../src/core/seed.js');
+  const b64 = (u8) => Buffer.from(u8).toString('base64url');
+  const varint = (n) => { const o = []; while (n > 127) { o.push((n & 127) | 128); n = Math.floor(n / 128); } o.push(n); return o; };
+  // 14-character seed asking for a 1e9 x 1e9 plate
+  await assert.rejects(decodeSeed('bb1.' + b64(Uint8Array.from([0, ...varint(1e9), 0]))), /more than any browser/);
+  // compressed bomb: 800k bricks in ~8 KB
+  const one = [16, 0, 0, 0, 0];
+  const body = Uint8Array.from([20, ...varint(800000), ...Array.from({ length: 800000 }, () => one).flat()]);
+  const packed = new Uint8Array(await new Response(new Blob([body]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+  await assert.rejects(decodeSeed('bb1.' + b64(Uint8Array.from([1, ...packed]))), /more than any browser|far more data/);
+  // decompression bomb: 64 MB of zeros
+  const zeros = new Uint8Array(64 * 1024 * 1024);
+  const z = new Uint8Array(await new Response(new Blob([zeros]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+  await assert.rejects(decodeSeed('bb1.' + b64(Uint8Array.from([1, ...z]))), /far more data/);
+  // absurd height
+  await assert.rejects(decodeSeed('bb1.' + b64(Uint8Array.from([0, 20, 1, 16, 0, 0, 0, ...varint(2 ** 40)]))), /too large|far above/);
+  assert.ok(LIMITS.WARN.size < LIMITS.HARD.size);
+});
+
+test('heavy-but-possible builds decode and are flagged for a warning', async () => {
+  const { heavyBuildWarnings } = await import('../src/core/seed.js');
+  const big = { size: 2000, bricks: [{ t: 0, c: 0, x: 0, z: 0, y: 0, r: 0 }] };
+  const back = await decodeSeed(await encodeSeed(big));
+  assert.equal(back.size, 2000);
+  assert.equal(heavyBuildWarnings(back).length, 1);
+  assert.equal(heavyBuildWarnings({ size: 20, bricks: [] }).length, 0);
 });

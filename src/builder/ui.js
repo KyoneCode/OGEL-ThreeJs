@@ -1,5 +1,6 @@
 import { BRICK_TYPES, COLORS, footprint } from '../core/constants.js';
 import { createSharePanel } from './share.js';
+import { LIMITS } from '../core/seed.js';
 
 const ICONS = {
   rotate: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>',
@@ -69,6 +70,11 @@ export function createUI(root, builder) {
           <input type="number" inputmode="numeric" min="4" step="1" value="20" aria-label="Baseplate size in studs" />
           <button data-size-step="4" aria-label="Bigger">+</button>
         </div>
+      </div>
+      <div class="bb-size-confirm" hidden>
+        <span></span>
+        <button class="bb-btn bb-btn-danger" data-act="size-yes">Set anyway</button>
+        <button class="bb-btn" data-act="size-no">Cancel</button>
       </div>
       <label class="bb-setting">
         <div><b>Selection outline</b><small>Blue box around a selected brick and its stack</small></div>
@@ -193,7 +199,7 @@ export function createUI(root, builder) {
     settings.hidden = !open;
     gear.classList.toggle('on', open);
     gear.setAttribute('aria-expanded', String(open));
-    if (open) { sizeInput.value = builder.size; showSizeNote(); placeSettings(); }
+    if (open) { sizeInput.value = builder.size; showSizeNote(); placeSettings(); } else closeAsk();
   }
   settings.addEventListener('click', (e) => {
     const mode = e.target.closest('[data-mode]')?.dataset.mode;
@@ -209,10 +215,28 @@ export function createUI(root, builder) {
       : `Studs per side. Default 20${min > 4 ? `, your build needs at least ${min}` : ''}.`);
     sizeNote.classList.toggle('warn', !!msg || builder.size > 64);
   };
-  const applySize = (n) => {
+  const sizeConfirm = settings.querySelector('.bb-size-confirm');
+  let pendingSize = 0;
+  const askSize = (n) => {
+    pendingSize = n;
+    sizeConfirm.querySelector('span').textContent =
+      `${n}×${n} is ${(n * n).toLocaleString()} studs. It may lag badly or crash this tab.`;
+    sizeConfirm.hidden = false;
+  };
+  const closeAsk = () => { sizeConfirm.hidden = true; pendingSize = 0; };
+  sizeConfirm.querySelector('[data-act="size-yes"]').addEventListener('click', () => { const n = pendingSize; closeAsk(); applySize(n, true); });
+  sizeConfirm.querySelector('[data-act="size-no"]').addEventListener('click', () => { closeAsk(); sizeInput.value = builder.size; });
+  const applySize = (n, confirmed = false) => {
     n = Math.floor(Number(n));
     const min = builder.minGridSize();
     if (!Number.isFinite(n)) n = builder.size;
+    closeAsk();
+    if (n > LIMITS.HARD.size) {
+      sizeInput.value = builder.size;
+      showSizeNote(`${n}×${n} is more than any browser can draw. The limit is ${LIMITS.HARD.size}.`);
+      return;
+    }
+    if (n > LIMITS.WARN.size && n > builder.size && !confirmed) { askSize(n); return; }
     const tooSmall = n < min;
     builder.setGridSize(tooSmall ? min : n);
     sizeInput.value = builder.size;

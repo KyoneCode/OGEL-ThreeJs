@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { GRID_SIZE, PLATE_HEIGHT, MAX_LEVEL, BRICK_TYPES, COLORS, footprint } from '../core/constants.js';
 import { getBrickGeometry } from '../core/geometry.js';
 import { getColorMaterial } from '../core/materials.js';
-import { normalizeBuild } from '../core/seed.js';
+import { normalizeBuild, LIMITS } from '../core/seed.js';
 
 const CLICK_SLOP = 6;                      // px a pointer may move and still count as a tap
 const STORAGE_KEY = 'brick-builder:autosave';
+const HISTORY_BYTES = 20 * 1024 * 1024;   // undo history memory budget (~20 MB of snapshots)
 const PREFS_KEY = 'brick-builder:prefs';
 const MIN_SIZE = 4;                        // smallest baseplate allowed
 const FLOAT_HEIGHT = 0.45;                 // how high a selected brick hovers (world units)
@@ -61,6 +62,7 @@ export class Builder extends EventTarget {
     this.picked = null;                      // the selected (floating) brick
     this.pickedGroup = [];                   // picked brick + everything stacked on it
     this.history = [];
+    this._historyBytes = 0;
     this.future = [];
 
     this.group = new THREE.Group();
@@ -123,6 +125,7 @@ export class Builder extends EventTarget {
       this.size = size;
       this.stage.setGridSize(size);
       this.history = [];
+      this._historyBytes = 0;
       this.future = [];
       this.setBricks(bricks, { record: false });
     } else {
@@ -145,12 +148,16 @@ export class Builder extends EventTarget {
   undo() {
     if (!this.history.length) return;
     this.future.push(JSON.stringify(this.getBricks()));
-    this.setBricks(JSON.parse(this.history.pop()), { record: false });
+    const snap = this.history.pop();
+    this._historyBytes -= snap.length * 2;
+    this.setBricks(JSON.parse(snap), { record: false });
   }
 
   redo() {
     if (!this.future.length) return;
-    this.history.push(JSON.stringify(this.getBricks()));
+    const snap = JSON.stringify(this.getBricks());
+    this.history.push(snap);
+    this._historyBytes = (this._historyBytes ?? 0) + snap.length * 2;
     this.setBricks(JSON.parse(this.future.pop()), { record: false });
   }
 
@@ -257,7 +264,7 @@ export class Builder extends EventTarget {
    */
   setGridSize(size) {
     size = Math.floor(size);
-    if (!(size >= this.minGridSize()) || size === this.size) return false;
+    if (!(size >= this.minGridSize()) || size > LIMITS.HARD.size || size === this.size) return false;
     this.unpick(false);
     if (this.drag) this._cancel();
     const shift = Math.floor((size - this.size) / 2);
@@ -272,6 +279,7 @@ export class Builder extends EventTarget {
     this.stage.setGridSize(size);
     // Size changes aren't undoable, so clear history that refers to the old grid.
     this.history = [];
+    this._historyBytes = 0;
     this.future = [];
     this.setBricks(moved, { record: false });
     this._emit('select');
@@ -746,7 +754,8 @@ export class Builder extends EventTarget {
 
   /** Undo a lift: put the bricks back exactly where they were. */
   _restore(d) {
-    this.history.pop();
+    const snap = this.history.pop(); // the lift recorded a step; it didn't happen after all
+    if (snap) this._historyBytes -= snap.length * 2;
     for (const it of d.items) this._addBrick(it.original, false);
     this._changed();
     if (d.wasPicked) this.pick(d.items[0].original);
@@ -818,8 +827,13 @@ export class Builder extends EventTarget {
   _emit(name) { this.dispatchEvent(new Event(name)); }
 
   _record() {
-    this.history.push(JSON.stringify(this.getBricks()));
-    if (this.history.length > 200) this.history.shift();
+    const snap = JSON.stringify(this.getBricks());
+    this.history.push(snap);
+    this._historyBytes = (this._historyBytes ?? 0) + snap.length * 2;
+    // Keep up to 200 steps, but never more than ~20 MB (big builds get fewer undo steps).
+    while (this.history.length > 1 && (this.history.length > 200 || this._historyBytes > HISTORY_BYTES)) {
+      this._historyBytes -= this.history.shift().length * 2;
+    }
     this.future = [];
   }
 
@@ -830,16 +844,19 @@ export class Builder extends EventTarget {
 
   _load() {
     try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-      // Older saves were a plain array of bricks on a 20x20 plate.
-      const bricks = Array.isArray(saved) ? saved : saved.bricks;
-      const size = Array.isArray(saved) ? GRID_SIZE : saved.size;
-      if (Number.isInteger(size) && size >= MIN_SIZE && size !== this.size) {
-        this.size = size;
-        this.stage.setGridSize(size);
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      if (!saved) return;
+      // Older saves were a plain array of bricks on a 20x20 plate. Saves are checked like seeds,
+      // so a corrupted or tampered save can't break the page.
+      const { size, bricks } = normalizeBuild(Array.isArray(saved) ? { size: GRID_SIZE, bricks: saved } : saved);
+      if (size !== this.size) {
+        this.size = Math.max(size, MIN_SIZE);
+        this.stage.setGridSize(this.size);
       }
-      if (Array.isArray(bricks)) for (const b of bricks) this._addBrick(b, false);
-    } catch { /* ignore broken saves */ }
+      for (const b of bricks) this._addBrick(b, false);
+    } catch (err) {
+      console.warn('Brick Builder: ignoring a broken autosave:', err.message);
+    }
   }
 
   _savePrefs() {

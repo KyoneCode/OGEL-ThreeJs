@@ -1,4 +1,4 @@
-import { encodeSeed, decodeSeed, buildToJSON, buildFromJSON, SEED_PREFIX } from '../core/seed.js';
+import { encodeSeed, decodeSeed, buildToJSON, buildFromJSON, heavyBuildWarnings, SEED_PREFIX } from '../core/seed.js';
 
 /**
  * The Share popover: shows the live seed for the current build, copies it, loads a pasted seed
@@ -91,11 +91,20 @@ export function createSharePanel(root, builder, button) {
   const load = async (text, { confirmed = false } = {}) => {
     let build;
     try { build = await parse(text); } catch (err) { say(err.message, 'error'); disarm(); return false; }
-    if (builder.bricks.length && !confirmed && !armed) {
+    // Nothing is drawn until here: the build is fully decoded and checked first, so a heavy one
+    // can be stopped before it touches the renderer.
+    const heavy = heavyBuildWarnings(build);
+    const replacing = builder.bricks.length > 0;
+    if ((heavy.length || replacing) && !confirmed && !armed) {
       armed = true;
-      loadBtn.textContent = 'Replace my build?';
+      const notes = [];
+      if (heavy.length) notes.push(`This build has ${heavy.join(' and ')}. It may lag badly or crash this tab.`);
+      if (replacing) {
+        notes.push(`It replaces your current ${builder.bricks.length} bricks${build.size !== builder.size ? ' (and you can’t undo it, because the plate size changes)' : ' (Undo brings them back)'}.`);
+      }
+      loadBtn.textContent = heavy.length ? 'Load anyway' : 'Replace my build?';
       loadBtn.classList.add('bb-btn-danger');
-      say(`This replaces your current ${builder.bricks.length} bricks${build.size !== builder.size ? ' (and you can’t undo it, because the plate size changes)' : ' (Undo brings them back)'}.`, 'warn');
+      say(notes.join(' '), 'warn');
       return false;
     }
     disarm();

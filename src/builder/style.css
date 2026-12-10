@@ -119,6 +119,9 @@ label.bb-setting { cursor: pointer; }
 }
 .bb-size input::-webkit-inner-spin-button, .bb-size input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .bb-size-note.warn { color: #b45309; }
+.bb-size-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 10px 10px; }
+.bb-size-confirm[hidden] { display: none; }
+.bb-size-confirm span { flex: 1 0 100%; font-size: 11px; color: var(--bb-danger); }
 .bb-switch {
   appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 38px; height: 22px; margin: 0;
   border-radius: 999px; background: rgba(0,0,0,.18); cursor: pointer; transition: background .2s;
@@ -204,3 +207,4 @@ label.bb-setting { cursor: pointer; }
   .bb-more-right { --fr: rgba(0,0,0,.3); }
   .bb-hint { display: none; }
 }
+.bb-size-confirm + .bb-setting { border-top: 1px solid var(--bb-line); }
