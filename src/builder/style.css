@@ -147,7 +147,7 @@ label.bb-setting { cursor: pointer; }
 .bb-drag-sprite.touch svg { transform: translate(-50%, -135%) rotate(-8deg) scale(1.25); }
 .bb-drag-sprite.touch.over-plate svg { transform: translate(-50%, -150%) rotate(0deg) scale(.6); }
 .bb-drag-sprite.over-plate svg { transform: translate(14px, 14px) rotate(0deg) scale(.55); opacity: .55; }
-.bb-moving .bb-trash-hot ~ .bb-drag-sprite svg, .bb-trash-hot ~ .bb-drag-sprite svg { filter: grayscale(1) drop-shadow(0 4px 6px rgba(0,0,0,.2)); opacity: .6; }
+.bb-trash-hot ~ .bb-drag-sprite svg { filter: grayscale(1) drop-shadow(0 4px 6px rgba(0,0,0,.2)); opacity: .6; }
 .bb-dragging .bb-panel { cursor: grabbing; }
 
 /* Thin always-visible scrollbars for the scrolling strips */

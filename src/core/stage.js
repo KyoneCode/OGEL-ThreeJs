@@ -71,6 +71,8 @@ function makeBaseplate(size, quality) {
   group.add(studs);
   // Only the flat body is ray-tested: testing thousands of stud instances on every pointer move is slow.
   group.userData.pickables = [body];
+  group.userData.body = body;
+  group.userData.studs = studs;
   group.userData.size = size;
   return group;
 }
@@ -178,7 +180,12 @@ export class Stage {
   setGridSize(size) {
     if (this.baseplate) {
       this.scene.remove(this.baseplate);
-      this.baseplate.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); } });
+      // Free the old plate's own geometry, instance buffer and material. The stud shape is a shared
+      // cached geometry (reused by the next plate), so it is left alone.
+      const { body, studs } = this.baseplate.userData;
+      body.geometry.dispose();
+      body.material.dispose();
+      studs.dispose();
     }
     this.size = size;
     this.baseplate = makeBaseplate(size, this.quality);

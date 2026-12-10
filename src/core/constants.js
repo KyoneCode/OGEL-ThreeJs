@@ -3,7 +3,6 @@
 
 export const GRID_SIZE = 20;            // baseplate is GRID_SIZE x GRID_SIZE studs
 export const PLATE_HEIGHT = 0.4;        // 3.2 mm
-export const BRICK_HEIGHT = 1.2;        // 9.6 mm = 3 plates
 export const STUD_RADIUS = 0.3;         // 4.8 mm diameter
 export const STUD_HEIGHT = 0.2;         // ~1.7 mm
 export const GAP = 0.012;               // tiny gap between neighbours so seams read
