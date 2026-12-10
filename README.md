@@ -1,4 +1,4 @@
-# OGEL - a shiny plastic bricks builder sandbox game
+# Brick Builder
 
 Build with shiny plastic bricks on a 20×20 stud baseplate in three.js. Later steps
 turn any build into a **seed** string that a website can drop in as an animated hero background.
@@ -16,15 +16,29 @@ Then open the URL Vite prints (usually http://localhost:5173).
 
 ## Controls
 
-| Action | Mouse / keyboard | Touch |
-| --- | --- | --- |
-| Place a brick | Drag it from the palette onto the plate, or pick it and click | Tap a brick, then tap the plate |
-| Stack | Click on top of another brick | Tap on top |
-| Move a brick | Drag it | Drag it |
-| Delete | Drag it onto the palette, use the Delete tool, or hover it and press Delete / X | Delete tool, or drag onto the palette |
-| Rotate | R or the Rotate button | Rotate button |
-| Undo / redo | Ctrl+Z / Ctrl+Shift+Z | Buttons |
-| Orbit / zoom / pan | Drag empty space / wheel / right-drag | One finger / pinch / two fingers |
+The **Build** panel (left, or bottom on phones) holds bricks, plates and colors. The **Controls** bar (top) holds the control mode, camera mode and editing tools.
+
+### Control modes
+
+In both modes you **press and hold a brick (about half a second) to select it** before you can move it. You can keep holding and drag straight away. A selected brick lifts and floats, together with every brick stacked on it. Then drag it to move the whole stack, use Rotate, pick a color to repaint it, or press Delete to remove the stack. Tap it again, or tap empty space, to put it down. Dragging a brick that isn't selected just moves the camera.
+
+- **AlphaControl**: pick a brick in the panel, then click the plate to place it, or quickly click a brick to stack on top of it (dragging it in works too).
+- **BetaControl**: bricks only come in by dragging them from the panel onto the plate. A quick tap on a brick does nothing.
+
+### Camera mode
+
+Turn on **Camera** (or press C) and every drag only moves the camera, so you can't move a brick by accident while you look around.
+
+### Shortcuts
+
+| Action | Keyboard / mouse |
+| --- | --- |
+| Rotate | R |
+| Camera mode | C |
+| Delete | Delete / X (selected or hovered brick), or drag a brick onto the Build panel |
+| Undo / redo | Ctrl+Z / Ctrl+Shift+Z |
+| Deselect / cancel drag | Esc |
+| Orbit / zoom / pan | Drag empty space / wheel / right-drag (one finger / pinch / two fingers on touch) |
 
 Your build is autosaved in the browser.
 

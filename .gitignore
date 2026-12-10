@@ -1,3 +1,49 @@
-node_modules
-dist
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+dist-ssr/
+build/
+*.tgz
+
+# Vite / tool caches
+.vite/
+.cache/
+.eslintcache
+.stylelintcache
+*.tsbuildinfo
+coverage/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Environment files (keep secrets out of git)
+.env
+.env.*
+!.env.example
+
+# Editors and IDEs
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*.sublime-workspace
+
+# OS files
 .DS_Store
+Thumbs.db
+desktop.ini
+ehthumbs.db
+
+# Local scratch
+*.local
+tmp/
+temp/

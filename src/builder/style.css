@@ -9,6 +9,12 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #efefec; color: var(--bb-ink); }
+/* It's an app surface, not a document: no text selection, long-press callouts or blue tap flashes on touch. */
+html, body, #stage, #ui, canvas {
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
 #stage { position: fixed; inset: 0; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
 #ui > * { pointer-events: auto; }
@@ -45,15 +51,29 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efefec; col
 .bb-swatch:hover { transform: scale(1.08); }
 .bb-swatch.active { box-shadow: inset 0 -3px 6px rgba(0,0,0,.18), inset 0 2px 4px rgba(255,255,255,.45), 0 0 0 2px #fff, 0 0 0 4px var(--bb-accent); }
 
-.bb-tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding-top: 12px; border-top: 1px solid var(--bb-line); }
-.bb-tools button {
-  display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0; border: 0; border-radius: 10px;
+.bb-toolbar {
+  position: absolute; top: 16px; left: 268px; right: 16px; margin: 0 auto; width: max-content; max-width: calc(100% - 284px);
+  display: flex; align-items: center; gap: 2px; padding: 6px; overflow-x: auto;
+  background: var(--bb-panel); backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  border: 1px solid var(--bb-line); border-radius: 16px; box-shadow: 0 10px 40px rgba(30, 30, 40, 0.10); user-select: none;
+}
+.bb-toolbar > button {
+  flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 52px; padding: 6px 6px; border: 0; border-radius: 10px;
   background: transparent; color: var(--bb-ink); font-size: 10px; cursor: pointer;
 }
-.bb-tools button:hover:not(:disabled) { background: rgba(0,0,0,.05); }
-.bb-tools button:disabled { opacity: .35; cursor: default; }
-.bb-tools button.active { background: var(--bb-danger); color: #fff; }
-.bb-tools svg, .bb-trash svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.bb-toolbar > button:hover:not(:disabled) { background: rgba(0,0,0,.05); }
+.bb-toolbar > button:disabled { opacity: .35; cursor: default; }
+.bb-toolbar > button.active { background: var(--bb-danger); color: #fff; }
+.bb-toolbar > button.on { background: var(--bb-ink); color: #fff; }
+.bb-has-pick .bb-toolbar [data-act="rotate"], .bb-has-pick .bb-toolbar [data-act="delete"] { color: var(--bb-accent); }
+.bb-sep { flex: none; width: 1px; height: 28px; background: var(--bb-line); margin: 0 4px; }
+.bb-seg { flex: none; display: flex; padding: 3px; background: rgba(0,0,0,.05); border-radius: 10px; }
+.bb-seg button {
+  border: 0; background: transparent; padding: 7px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--bb-muted); cursor: pointer;
+}
+.bb-seg button.on { background: #fff; color: var(--bb-ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.bb-count { flex: none; padding: 0 10px; font-size: 12px; color: var(--bb-muted); white-space: nowrap; }
+.bb-toolbar svg, .bb-trash svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 .bb-trash {
   display: none; position: absolute; inset: 0; align-items: center; justify-content: center; flex-direction: column; gap: 8px;
@@ -64,18 +84,14 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efefec; col
 .bb-moving .bb-trash { display: flex; }
 .bb-trash-hot .bb-trash { background: var(--bb-danger); color: #fff; border-color: transparent; }
 
-.bb-status {
-  position: absolute; top: 16px; right: 16px; padding: 8px 14px; border-radius: 999px;
-  background: var(--bb-panel); backdrop-filter: blur(12px); border: 1px solid var(--bb-line); font-size: 12px; color: var(--bb-muted);
-}
 .bb-hint {
   position: absolute; bottom: 16px; left: 268px; right: 16px; margin: 0 auto; max-width: 560px; text-align: center;
   font-size: 12px; color: var(--bb-muted); pointer-events: none; transition: opacity .3s;
 }
 .bb-dragging .bb-hint { opacity: 0; }
-.bb-delete-mode .bb-status { color: var(--bb-danger); }
+.bb-delete-mode .bb-count { color: var(--bb-danger); }
 
-/* Phones and narrow windows: palette becomes a bottom sheet */
+/* Phones and narrow windows: build panel becomes a bottom sheet, controls a top bar */
 @media (max-width: 720px) {
   .bb-panel { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; height: auto; max-height: 46vh; border-radius: 16px; }
   .bb-scroll { display: flex; gap: 14px; overflow-x: auto; overflow-y: hidden; padding: 10px 12px; align-items: flex-start; }
@@ -84,7 +100,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efefec; col
   .bb-types { display: flex; gap: 6px; }
   .bb-type { width: 60px; min-height: 58px; }
   .bb-colors { grid-template-columns: repeat(5, 30px); gap: 6px; }
-  .bb-tools { grid-template-columns: repeat(5, 46px); border-top: 0; padding-top: 0; border-left: 1px solid var(--bb-line); padding-left: 10px; margin-top: 22px !important; }
+  .bb-toolbar { top: 8px; left: 8px; right: 8px; width: auto; max-width: none; border-radius: 14px; }
+  .bb-toolbar > button { min-width: 46px; }
   .bb-hint { display: none; }
-  .bb-status { top: 10px; right: 10px; }
 }

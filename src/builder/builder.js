@@ -4,22 +4,59 @@ import { getBrickGeometry } from '../core/geometry.js';
 import { getColorMaterial } from '../core/materials.js';
 
 const HALF = GRID_SIZE / 2;
-const CLICK_SLOP = 6;          // px a pointer may move and still count as a click
+const CLICK_SLOP = 6;                      // px a pointer may move and still count as a tap
 const STORAGE_KEY = 'brick-builder:autosave';
+const PREFS_KEY = 'brick-builder:prefs';
+const FLOAT_HEIGHT = 0.45;                 // how high a selected brick hovers (world units)
+const HOLD_MS = 450;                       // press and hold this long on a brick to select it
+
+/**
+ * Control schemes:
+ *  - 'alpha': pick a brick in the palette, then click the plate (or a brick, to stack on it) to
+ *             place it, or drag it in. Press and hold a placed brick to select it, then drag to move.
+ *  - 'beta':  bricks only come in by dragging them from the palette. Press and hold a placed
+ *             brick to select it (a quick tap on a brick does nothing, so nothing moves by accident).
+ * A selected brick lifts and floats with everything stacked on it: Rotate / Delete / colors edit
+ * it, and only a selected brick can be dragged (the stack comes along). Tap it again, or empty
+ * space, to put it down.
+ */
+export const CONTROL_MODES = ['alpha', 'beta'];
+
+/** Per mode: must a brick be selected before it can be dragged? */
+const SELECT_TO_MOVE = { alpha: true, beta: true };
+
+/** Rotate items a quarter turn around the root, keeping the root's offset at 0. */
+function rotateItems(items) {
+  const turned = items.map((it) => {
+    const f = footprint(BRICK_TYPES[it.t], it.r);
+    // (x, z) -> (-z, x): the rectangle [dx, dx+w] x [dz, dz+d] maps to [-(dz+d), -dz] x [dx, dx+w].
+    return { ...it, r: (it.r + 1) & 3, dx: -(it.dz + f.d), dz: it.dx };
+  });
+  const ox = turned[0].dx, oz = turned[0].dz;
+  for (const it of turned) { it.dx -= ox; it.dz -= oz; }
+  return turned;
+}
 
 /**
  * The editor: owns the list of placed bricks and all pointer/keyboard interaction.
  * A brick is plain data: { t: typeIndex, c: colorIndex, x, z, y, r }
  *   x, z = grid cell of its min corner (0..GRID_SIZE-1), y = level in plate units, r = quarter turns.
  * The array order is the build order (used later by the hero animation).
+ *
+ * Moving and previewing work on "items": the first item is the root (the brick that was grabbed),
+ * the rest are offsets from it { t, c, r, dx, dy, dz, original? } in grid cells / plate levels.
  */
 export class Builder extends EventTarget {
   constructor(stage) {
     super();
     this.stage = stage;
     this.bricks = [];
-    this.selected = { t: 4, c: 4, r: 0 };   // 2x4 red
+    this.selected = { t: 4, c: 4, r: 0 };   // palette selection: 2x4 red
     this.tool = 'build';                     // 'build' | 'delete'
+    this.controlMode = 'alpha';
+    this.cameraMode = false;                 // when on, pointer drags only move the camera
+    this.picked = null;                      // the selected (floating) brick
+    this.pickedGroup = [];                   // picked brick + everything stacked on it
     this.history = [];
     this.future = [];
 
@@ -31,12 +68,12 @@ export class Builder extends EventTarget {
     this.ndc = new THREE.Vector2();
     this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
-    // Ghost preview
-    this.ghostMat = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.5, depthWrite: false, roughness: 0.4 });
-    this.ghost = new THREE.Mesh(getBrickGeometry(2, 4, 3), this.ghostMat);
+    // Ghost preview: translucent bricks (one for a new brick, several when moving a stack).
+    this.ghost = new THREE.Group();
     this.ghost.visible = false;
-    this.ghost.renderOrder = 10;
     stage.scene.add(this.ghost);
+    this._ghostMats = new Map();
+    this._ghostKey = '';
     this.ghostPlacement = null;
 
     // Delete highlight
@@ -47,11 +84,16 @@ export class Builder extends EventTarget {
     this.hoverBox.visible = false;
     stage.scene.add(this.hoverBox);
 
+    // Selection outlines : solid for the selected brick, faint for bricks riding on it.
+    this.outlineMat = new THREE.LineBasicMaterial({ color: 0x2f7bff, transparent: true, opacity: 0.9, depthTest: false });
+    this.outlineMatFaint = new THREE.LineBasicMaterial({ color: 0x2f7bff, transparent: true, opacity: 0.35, depthTest: false });
+
     this.drag = null;          // active gesture
     this.hovered = null;       // brick under pointer
     this.lastPointer = null;   // {x, y} client coords
-    this.trashEl = null;       // element that deletes a brick dropped on it (set by UI)
+    this.trashEl = null;       // element that deletes bricks dropped on it (set by UI)
 
+    this._loadPrefs();
     this._bind();
     this._load();
     stage.onFrame(() => this._animate());
@@ -63,6 +105,7 @@ export class Builder extends EventTarget {
 
   setBricks(list, { record = true } = {}) {
     if (record) this._record();
+    this.unpick(false);
     for (const b of this.bricks) this.group.remove(b.mesh);
     this.bricks = [];
     for (const b of list) this._addBrick({ ...b }, false);
@@ -83,33 +126,104 @@ export class Builder extends EventTarget {
     this.setBricks(JSON.parse(this.future.pop()), { record: false });
   }
 
+  /** Change the palette selection. With a brick selected, a color change recolors it. */
   select(patch) {
+    if (this.picked && patch.c !== undefined && patch.c !== this.picked.c) {
+      this._record();
+      this.picked.c = patch.c;
+      this._rebuildMesh(this.picked);
+      this._changed();
+    }
     Object.assign(this.selected, patch);
-    if (this.drag?.kind === 'new') Object.assign(this.drag.brick, patch);
+    if (this.drag?.kind === 'new') {
+      Object.assign(this.drag.brick, patch);
+      Object.assign(this.drag.items[0], patch);
+    }
     this._refreshGhost();
-    this.dispatchEvent(new Event('select'));
+    this._emit('select');
   }
 
   setTool(tool) {
     this.tool = tool;
+    if (tool === 'delete') this.unpick();
     this.ghost.visible = false;
     this.hoverBox.visible = false;
-    this.dispatchEvent(new Event('select'));
+    this._emit('select');
+  }
+
+  setControlMode(mode) {
+    if (!CONTROL_MODES.includes(mode)) return;
+    this.controlMode = mode;
+    this.unpick();
+    this.ghost.visible = false;
+    this._savePrefs();
+    this._emit('select');
+  }
+
+  setCameraMode(on) {
+    this.cameraMode = !!on;
+    if (this.cameraMode) { this.ghost.visible = false; this.hoverBox.visible = false; }
+    this.stage.renderer.domElement.style.cursor = this.cameraMode ? 'grab' : '';
+    this._savePrefs();
+    this._emit('select');
   }
 
   rotate() {
-    if (this.drag?.brick) this.drag.brick.r = (this.drag.brick.r + 1) & 3;
+    const d = this.drag;
+    if (d?.items) {
+      d.items = d.items.length > 1 ? rotateItems(d.items) : [{ ...d.items[0], r: (d.items[0].r + 1) & 3 }];
+      d.brick.r = d.items[0].r;
+    } else if (this.picked) this._rotatePicked();
     else this.selected.r = (this.selected.r + 1) & 3;
     this._refreshGhost();
-    this.dispatchEvent(new Event('select'));
+    this._emit('select');
+  }
+
+  /** Delete button: removes the selected brick and its stack, otherwise toggles the delete tool. */
+  deleteAction() {
+    if (this.picked) {
+      const group = this.pickedGroup;
+      this.unpick(false);
+      this._record();
+      for (const b of group) this._removeBrick(b);
+      this._changed();
+      this._emit('select');
+    } else {
+      this.setTool(this.tool === 'delete' ? 'build' : 'delete');
+    }
   }
 
   /* ------------------------------------------------------------ placement logic */
 
+  _overlaps(a, b) {
+    const fa = footprint(BRICK_TYPES[a.t], a.r), fb = footprint(BRICK_TYPES[b.t], b.r);
+    return a.x < b.x + fb.w && a.x + fa.w > b.x && a.z < b.z + fb.d && a.z + fa.d > b.z;
+  }
+
+  /**
+   * The brick plus everything resting on it, directly or through other bricks, bottom first.
+   * O(n²) over a few hundred bricks: well under a millisecond, and it only runs on select / drag start.
+   */
+  stackAbove(root) {
+    const set = new Set([root]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const c of this.bricks) {
+        if (set.has(c)) continue;
+        for (const s of set) {
+          if (c.y === s.y + BRICK_TYPES[s.t].h && this._overlaps(c, s)) { set.add(c); grew = true; break; }
+        }
+      }
+    }
+    return [root, ...[...set].slice(1).sort((a, b) => a.y - b.y)];
+  }
+
   /** Highest occupied level over a footprint (bricks stack on whatever is tallest below). */
-  topAt(x0, z0, w, d) {
+  topAt(x0, z0, w, d, ignore = null) {
     let top = 0;
     for (const b of this.bricks) {
+      if (ignore?.has(b)) continue;
       const f = footprint(BRICK_TYPES[b.t], b.r);
       if (b.x < x0 + w && b.x + f.w > x0 && b.z < z0 + d && b.z + f.d > z0) {
         top = Math.max(top, b.y + BRICK_TYPES[b.t].h);
@@ -118,14 +232,33 @@ export class Builder extends EventTarget {
     return top;
   }
 
-  /** Where a brick (type t, rotation r) lands if dropped at world point (px, pz). */
-  placementAt(t, r, px, pz) {
-    const type = BRICK_TYPES[t];
-    const f = footprint(type, r);
-    const x = THREE.MathUtils.clamp(Math.round(px + HALF - f.w / 2), 0, GRID_SIZE - f.w);
-    const z = THREE.MathUtils.clamp(Math.round(pz + HALF - f.d / 2), 0, GRID_SIZE - f.d);
-    const y = this.topAt(x, z, f.w, f.d);
-    return { x, z, y, valid: y + type.h <= MAX_LEVEL };
+  /**
+   * Where a set of items lands if its root is dropped at world point (px, pz):
+   * kept on the plate, and dropped until any of its bricks touches something.
+   */
+  placementAt(items, px, pz, ignore = null) {
+    const rootF = footprint(BRICK_TYPES[items[0].t], items[0].r);
+    let minX = 0, maxX = 0, minZ = 0, maxZ = 0;
+    for (const it of items) {
+      const f = footprint(BRICK_TYPES[it.t], it.r);
+      minX = Math.min(minX, it.dx); maxX = Math.max(maxX, it.dx + f.w);
+      minZ = Math.min(minZ, it.dz); maxZ = Math.max(maxZ, it.dz + f.d);
+    }
+    if (maxX - minX > GRID_SIZE || maxZ - minZ > GRID_SIZE) return { valid: false };
+    const x = THREE.MathUtils.clamp(Math.round(px + HALF - rootF.w / 2), -minX, GRID_SIZE - maxX);
+    const z = THREE.MathUtils.clamp(Math.round(pz + HALF - rootF.d / 2), -minZ, GRID_SIZE - maxZ);
+    let y = 0, top = 0;
+    for (const it of items) {
+      const f = footprint(BRICK_TYPES[it.t], it.r);
+      y = Math.max(y, this.topAt(x + it.dx, z + it.dz, f.w, f.d, ignore) - it.dy);
+    }
+    for (const it of items) top = Math.max(top, y + it.dy + BRICK_TYPES[it.t].h);
+    return { x, z, y, valid: top <= MAX_LEVEL };
+  }
+
+  _itemsFor(group) {
+    const root = group[0];
+    return group.map((b) => ({ t: b.t, c: b.c, r: b.r, dx: b.x - root.x, dy: b.y - root.y, dz: b.z - root.z, original: b }));
   }
 
   /* ------------------------------------------------------------ meshes */
@@ -150,24 +283,125 @@ export class Builder extends EventTarget {
   }
 
   _removeBrick(b) {
+    if (this.pickedGroup.includes(b)) this.unpick(false);
     this.group.remove(b.mesh);
     this.bricks.splice(this.bricks.indexOf(b), 1);
+  }
+
+  /** Replace a brick's mesh after its type, color or rotation changed. */
+  _rebuildMesh(b) {
+    const old = b.mesh;
+    const lifted = this.pickedGroup.includes(b);
+    if (lifted) this._clearPickVisuals(b);
+    b.mesh = this._meshFor(b);
+    b.mesh.position.y = old.position.y;
+    if (old.userData.pick) b.mesh.userData.pick = old.userData.pick;
+    if (old.userData.drop) b.mesh.userData.drop = old.userData.drop;
+    this.group.add(b.mesh);
+    this.group.remove(old);
+    if (lifted) this._applyPickVisuals(b, b === this.picked);
   }
 
   _animate() {
     const now = performance.now();
     for (const b of this.bricks) {
-      const d = b.mesh.userData.drop;
+      const m = b.mesh;
+      const base = b.y * PLATE_HEIGHT;
+      const p = m.userData.pick;
+      if (p) {
+        // Ease up to the float height, then bob gently (the whole stack moves as one).
+        const k = Math.min(1, (now - p.start) / 260);
+        const e = 1 - Math.pow(1 - k, 3);
+        const lift = FLOAT_HEIGHT * e + Math.sin((now - p.start) / 420) * 0.06 * e;
+        m.position.y = p.from + (base + lift - p.from) * e;
+        continue;
+      }
+      const d = m.userData.drop;
       if (!d) continue;
       const k = Math.min(1, (now - d.start) / 180);
-      const target = b.y * PLATE_HEIGHT;
       const e = 1 - Math.pow(1 - k, 3);
-      b.mesh.position.y = d.from + (target - d.from) * e;
-      if (k >= 1) { b.mesh.position.y = target; delete b.mesh.userData.drop; }
+      m.position.y = d.from + (base - d.from) * e;
+      if (k >= 1) { m.position.y = base; delete m.userData.drop; }
     }
   }
 
-  /* ------------------------------------------------------------ picking */
+  /* ------------------------------------------------------------ selection */
+
+  pick(b) {
+    if (this.picked === b) return;
+    this.unpick(false);
+    this.picked = b;
+    this.pickedGroup = this.stackAbove(b);
+    const start = performance.now();
+    for (const m of this.pickedGroup) {
+      this._applyPickVisuals(m, m === b);
+      m.mesh.userData.pick = { start, from: m.mesh.position.y };
+      delete m.mesh.userData.drop;
+    }
+    // Mirror its look in the palette so color swatches show what it is.
+    Object.assign(this.selected, { t: b.t, c: b.c });
+    this._emit('select');
+  }
+
+  unpick(emit = true) {
+    if (!this.picked) return;
+    const now = performance.now();
+    for (const b of this.pickedGroup) {
+      this._clearPickVisuals(b);
+      b.mesh.userData.drop = { from: b.mesh.position.y, start: now };
+      delete b.mesh.userData.pick;
+    }
+    this.picked = null;
+    this.pickedGroup = [];
+    if (emit) this._emit('select');
+  }
+
+  _applyPickVisuals(b, isRoot) {
+    if (isRoot) {
+      const mat = getColorMaterial(b.c).clone();
+      mat.emissive = new THREE.Color(COLORS[b.c].hex).multiplyScalar(0.18);
+      b.mesh.material = mat;
+    }
+    const geo = b.mesh.geometry;
+    geo.computeBoundingBox();
+    const size = geo.boundingBox.getSize(new THREE.Vector3());
+    const box = new THREE.BoxGeometry(size.x + 0.08, size.y + 0.08, size.z + 0.08);
+    const outline = new THREE.LineSegments(new THREE.EdgesGeometry(box), isRoot ? this.outlineMat : this.outlineMatFaint);
+    box.dispose();
+    geo.boundingBox.getCenter(outline.position);
+    outline.renderOrder = 20;
+    outline.name = 'outline';
+    b.mesh.add(outline);
+  }
+
+  _clearPickVisuals(b) {
+    const outline = b.mesh.getObjectByName('outline');
+    if (outline) { b.mesh.remove(outline); outline.geometry.dispose(); }
+    if (b.mesh.material !== getColorMaterial(b.c)) b.mesh.material.dispose();
+    b.mesh.material = getColorMaterial(b.c);
+  }
+
+  /** Rotate the selected brick (and its stack) a quarter turn in place. */
+  _rotatePicked() {
+    const group = this.pickedGroup;
+    const root = this.picked;
+    const items = rotateItems(this._itemsFor(group));
+    const before = footprint(BRICK_TYPES[root.t], root.r);
+    const cx = root.x + before.w / 2 - HALF, cz = root.z + before.d / 2 - HALF;
+    const pl = this.placementAt(items, cx, cz, new Set(group));
+    if (!pl.valid) return;
+    this._record();
+    for (const it of items) {
+      const b = it.original;
+      Object.assign(b, { r: it.r, x: pl.x + it.dx, z: pl.z + it.dz, y: pl.y + it.dy });
+      this._rebuildMesh(b);
+      b.mesh.position.x = b.x - HALF;
+      b.mesh.position.z = b.z - HALF;
+    }
+    this._changed();
+  }
+
+  /* ------------------------------------------------------------ pointer picking */
 
   _setNdc(clientX, clientY) {
     const rect = this.stage.renderer.domElement.getBoundingClientRect();
@@ -185,7 +419,7 @@ export class Builder extends EventTarget {
   /** World x/z the pointer is aiming at for a footprint of size f, or null when off the stage. */
   _aim(clientX, clientY, f) {
     this._setNdc(clientX, clientY);
-    const targets = [...this.group.children.filter((m) => m.visible), ...this.stage.baseplate.userData.pickables];
+    const targets = [...this.group.children, ...this.stage.baseplate.userData.pickables];
     const hit = this.raycaster.intersectObjects(targets, false)[0];
     if (hit) {
       const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
@@ -204,34 +438,59 @@ export class Builder extends EventTarget {
 
   /* ------------------------------------------------------------ ghost */
 
+  /** Items the ghost should preview right now (or null for nothing). */
+  _ghostItems() {
+    if (this.drag?.items) return this.drag.items;
+    if (this.drag || this.cameraMode || this.tool !== 'build' || !this._isMouse) return null;
+    if (this.controlMode === 'alpha' && !this.picked) return [{ ...this.selected, dx: 0, dy: 0, dz: 0 }];
+    return null;
+  }
+
+  _ghostMaterial(c) {
+    if (!this._ghostMats.has(c)) {
+      this._ghostMats.set(c, new THREE.MeshStandardMaterial({
+        color: COLORS[c].hex, transparent: true, opacity: 0.5, depthWrite: false, roughness: 0.4,
+      }));
+    }
+    return this._ghostMats.get(c);
+  }
+
+  /** Rebuild the ghost meshes when the previewed items change shape or color. */
+  _syncGhost(items) {
+    const key = items.map((it) => `${it.t},${it.c},${it.r},${it.dx},${it.dy},${it.dz}`).join('|');
+    if (key === this._ghostKey) return;
+    this._ghostKey = key;
+    this.ghost.clear();
+    for (const it of items) {
+      const type = BRICK_TYPES[it.t];
+      const f = footprint(type, it.r);
+      const m = new THREE.Mesh(getBrickGeometry(f.w, f.d, type.h), this._ghostMaterial(it.c));
+      m.position.set(it.dx, it.dy * PLATE_HEIGHT, it.dz);
+      m.renderOrder = 10;
+      this.ghost.add(m);
+    }
+  }
+
   _refreshGhost() {
-    const src = this.drag?.brick ?? this.selected;
-    const type = BRICK_TYPES[src.t];
-    const f = footprint(type, src.r);
-    this.ghost.geometry = getBrickGeometry(f.w, f.d, type.h);
-    this.ghostMat.color.set(COLORS[src.c].hex);
     if (this.lastPointer) this._updateGhost(this.lastPointer.x, this.lastPointer.y);
   }
 
-  _updateGhost(clientX, clientY) {
-    const showFor = this.tool === 'build' && (this.drag?.brick || (!this.drag && this._isMouse));
-    if (!showFor || this._overTrash(clientX, clientY)) {
-      this.ghost.visible = false;
-      this.ghostPlacement = null;
-      return;
-    }
-    const src = this.drag?.brick ?? this.selected;
-    const type = BRICK_TYPES[src.t];
-    const f = footprint(type, src.r);
-    const aim = this._aim(clientX, clientY, f);
-    if (!aim) { this.ghost.visible = false; this.ghostPlacement = null; return; }
-    const pl = this.placementAt(src.t, src.r, aim.x, aim.z);
+  _updateGhost(clientX, clientY, items = this._ghostItems()) {
+    const hide = () => { this.ghost.visible = false; this.ghostPlacement = null; };
+    if (!items || this._overTrash(clientX, clientY)) return hide();
+    this._syncGhost(items);
+    const rootF = footprint(BRICK_TYPES[items[0].t], items[0].r);
+    const aim = this._aim(clientX, clientY, rootF);
+    if (!aim) return hide();
+    const pl = this.placementAt(items, aim.x, aim.z);
     this.ghostPlacement = pl.valid ? pl : null;
     this.ghost.visible = pl.valid;
-    this.ghost.position.set(pl.x - HALF, pl.y * PLATE_HEIGHT + 0.004, pl.z - HALF);
+    if (pl.valid) this.ghost.position.set(pl.x - HALF, pl.y * PLATE_HEIGHT + 0.004, pl.z - HALF);
   }
 
   _updateHover(clientX, clientY) {
+    const el = this.stage.renderer.domElement;
+    if (this.cameraMode) { this.hovered = null; this.hoverBox.visible = false; el.style.cursor = 'grab'; return; }
     const b = this.drag ? null : this._pickBrick(clientX, clientY);
     this.hovered = b;
     const show = this.tool === 'delete' && b;
@@ -241,8 +500,17 @@ export class Builder extends EventTarget {
       box.getCenter(this.hoverBox.position);
       box.getSize(this.hoverBox.scale).addScalar(0.06);
     }
-    this.stage.renderer.domElement.style.cursor =
-      this.tool === 'delete' ? (b ? 'pointer' : 'default') : (b ? 'grab' : 'crosshair');
+    let cursor;
+    if (this.tool === 'delete') cursor = b ? 'pointer' : 'default';
+    else if (!b) cursor = this.controlMode === 'alpha' && !this.picked ? 'crosshair' : 'default';
+    else if (this._canDrag(b)) cursor = 'grab';
+    else cursor = this.controlMode === 'alpha' && !this.picked ? 'crosshair' : 'default';
+    el.style.cursor = cursor;
+  }
+
+  /** Can this placed brick be dragged right now? (Only once it is selected.) */
+  _canDrag(b) {
+    return !SELECT_TO_MOVE[this.controlMode] || this.pickedGroup.includes(b);
   }
 
   _overTrash(clientX, clientY) {
@@ -251,23 +519,21 @@ export class Builder extends EventTarget {
     return clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
   }
 
-  _commitPlacement(src) {
-    const pl = this.ghostPlacement;
-    if (!pl) return false;
-    this._addBrick({ t: src.t, c: src.c, r: src.r, x: pl.x, z: pl.z, y: pl.y });
-    this._changed();
-    return true;
-  }
-
   /* ------------------------------------------------------------ input */
 
   /** Called by the palette: start dragging a brand-new brick out of the palette. */
   beginPaletteDrag(event) {
+    if (this.drag) this._cancel(); // never let a stale gesture block a new one
     this._isMouse = event.pointerType === 'mouse';
-    this.drag = { kind: 'new', brick: { ...this.selected }, startX: event.clientX, startY: event.clientY, moved: false };
-    this.stage.controls && (this.stage.controls.enabled = false);
+    this.unpick();
+    const brick = { ...this.selected };
+    this.drag = {
+      kind: 'new', brick, items: [{ ...brick, dx: 0, dy: 0, dz: 0 }],
+      startX: event.clientX, startY: event.clientY, moved: false,
+    };
+    if (this.stage.controls) this.stage.controls.enabled = false;
     this._refreshGhost();
-    this.dispatchEvent(new Event('dragstart'));
+    this._emit('dragstart');
   }
 
   _bind() {
@@ -278,136 +544,192 @@ export class Builder extends EventTarget {
     window.addEventListener('pointerup', (e) => this._up(e));
     window.addEventListener('pointercancel', () => this._cancel());
     el.addEventListener('pointerleave', () => { if (!this.drag) { this.ghost.visible = false; this.hoverBox.visible = false; } });
-    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('blur', () => { if (this.drag) this._cancel(); });
+    // Mobile: a long press must never start a text selection (it would swallow the next gestures).
+    document.addEventListener('selectstart', (e) => { if (!e.target.closest?.('input, textarea')) e.preventDefault(); });
     window.addEventListener('keydown', (e) => this._key(e));
   }
 
   _down(e) {
     if (e.button !== 0) return;
+    if (!e.isPrimary) { if (this.drag) this._cancel(); return; } // second finger: let OrbitControls pinch
+    if (this.drag) this._cancel();
+    window.getSelection?.()?.removeAllRanges();
     this._isMouse = e.pointerType === 'mouse';
     this.lastPointer = { x: e.clientX, y: e.clientY };
+    if (this.cameraMode) return; // camera mode: OrbitControls gets everything
     const brick = this._pickBrick(e.clientX, e.clientY);
-    if (this.tool === 'delete') {
-      this.drag = { kind: 'tap', startX: e.clientX, startY: e.clientY, moved: false, brick: null, target: brick };
+    const base = { startX: e.clientX, startY: e.clientY, moved: false, target: brick };
+    if (this.tool === 'delete' || !brick || !this._canDrag(brick)) {
+      // A tap (select / place / delete) or, if the pointer moves, a camera orbit.
+      this.drag = { kind: 'tap', ...base };
+      if (brick && this.tool === 'build') {
+        this.drag.holdTimer = setTimeout(() => this._hold(this.drag), HOLD_MS);
+      }
       return;
     }
-    if (brick) {
-      // Could become a move (drag) or a tap that stacks a new brick on top.
-      if (this.stage.controls) this.stage.controls.enabled = false;
-      this.drag = { kind: 'press-brick', target: brick, startX: e.clientX, startY: e.clientY, moved: false, brick: null };
-    } else {
-      this.drag = { kind: 'tap', startX: e.clientX, startY: e.clientY, moved: false, brick: null };
-    }
+    // On a selected brick: becomes a move (drag) or a tap (put it down).
+    if (this.stage.controls) this.stage.controls.enabled = false;
+    this.drag = { kind: 'press-brick', ...base };
+  }
+
+  /** The pointer was held still on a brick: select it, and let a following drag move it. */
+  _hold(d) {
+    if (!d || d !== this.drag || d.moved) return;
+    this.pick(d.target);
+    if (this.stage.controls) this.stage.controls.enabled = false;
+    const p = this.lastPointer ?? { x: d.startX, y: d.startY };
+    Object.assign(d, { kind: 'press-brick', held: true, startX: p.x, startY: p.y });
   }
 
   _move(e) {
+    if (!e.isPrimary) return;
     this.lastPointer = { x: e.clientX, y: e.clientY };
     if (e.pointerType === 'mouse') this._isMouse = true;
     const d = this.drag;
     if (d && !d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > CLICK_SLOP) {
       d.moved = true;
-      if (d.kind === 'press-brick') {
-        // Pick the brick up: it leaves the grid and becomes the ghost.
-        this._record();
-        const b = d.target;
-        this._removeBrick(b);
-        d.kind = 'move';
-        d.original = b;
-        d.brick = { t: b.t, c: b.c, r: b.r };
-        this._refreshGhost();
-        this.dispatchEvent(new Event('dragstart'));
-      }
+      clearTimeout(d.holdTimer);
+      if (d.kind === 'press-brick') this._startMove(d);
     }
-    if (e.target !== this.stage.renderer.domElement && !this.drag?.brick) {
+    if (e.target !== this.stage.renderer.domElement && !this.drag?.items) {
       if (!this.drag) { this.ghost.visible = false; this.hoverBox.visible = false; }
       return;
     }
     this._updateGhost(e.clientX, e.clientY);
-    if (!this.drag?.brick) this._updateHover(e.clientX, e.clientY);
+    if (!this.drag?.items) this._updateHover(e.clientX, e.clientY);
     else this.hoverBox.visible = false;
     if (this.drag?.kind === 'move') this.dispatchEvent(new CustomEvent('trashhover', { detail: this._overTrash(e.clientX, e.clientY) }));
   }
 
-  _up(e) {
-    const d = this.drag;
-    if (!d) return;
-    const trash = this._overTrash(e.clientX, e.clientY);
-    this.drag = null;
-    if (this.stage.controls) this.stage.controls.enabled = true;
-
-    if (d.kind === 'new') {
-      // Dropped from the palette: place it if over the stage, else just a palette click.
-      if (d.moved || e.target === this.stage.renderer.domElement) {
-        this._updateGhostFor(d.brick, e);
-        if (this.ghostPlacement) { this._record(); this._commitPlacement(d.brick); }
-      }
-    } else if (d.kind === 'move') {
-      if (trash) {
-        this._changed(); // already removed when picked up
-      } else {
-        this._updateGhostFor(d.brick, e);
-        if (this.ghostPlacement) {
-          const pl = this.ghostPlacement;
-          // Keep its place in the build order by appending (it was moved last).
-          this._addBrick({ ...d.brick, x: pl.x, z: pl.z, y: pl.y });
-          this._changed();
-        } else {
-          // Dropped off-stage: put it back where it was.
-          this.history.pop();
-          this._addBrick(d.original, false);
-          this._changed();
-        }
-      }
-      this.dispatchEvent(new CustomEvent('trashhover', { detail: false }));
-    } else if (!d.moved) {
-      // A tap / click.
-      if (this.tool === 'delete') {
-        const b = d.target ?? this._pickBrick(e.clientX, e.clientY);
-        if (b) { this._record(); this._removeBrick(b); this._changed(); }
-      } else {
-        this._updateGhostFor(this.selected, e);
-        if (this.ghostPlacement) { this._record(); this._commitPlacement(this.selected); }
-      }
-    }
-    this.dispatchEvent(new Event('dragend'));
+  /** Lift the grabbed brick and everything stacked on it off the plate; they become the ghost. */
+  _startMove(d) {
+    const root = d.target;
+    const wasPicked = this.pickedGroup.includes(root);
+    const group = wasPicked ? [root, ...this.pickedGroup.filter((b) => b !== root)] : this.stackAbove(root);
+    const items = this._itemsFor(group);
+    this.unpick(false);
+    this._record();
+    for (const it of items) this._removeBrick(it.original);
+    Object.assign(d, { kind: 'move', items, wasPicked, brick: { t: root.t, c: root.c, r: root.r } });
     this._refreshGhost();
-    if (e.pointerType !== 'mouse') this.ghost.visible = false;
-    this._updateHover(e.clientX, e.clientY);
+    this._emit('dragstart');
   }
 
-  _updateGhostFor(src, e) {
-    const saved = this.drag;
-    this.drag = { brick: src };
-    this._isMouse = true;
+  _up(e) {
+    const d = this.drag;
+    if (!d || !e.isPrimary) return;
+    const trash = this._overTrash(e.clientX, e.clientY);
+    clearTimeout(d.holdTimer);
+    this.drag = null;
+    if (this.stage.controls) this.stage.controls.enabled = true;
+    const onCanvas = e.target === this.stage.renderer.domElement;
+
+    if (d.kind === 'new') {
+      // Dropped from the palette: place it if over the stage, else it was just a palette click.
+      if (d.moved || onCanvas) {
+        this._updateGhost(e.clientX, e.clientY, d.items);
+        if (this.ghostPlacement) this._place(d.brick, this.ghostPlacement);
+      }
+    } else if (d.kind === 'move') {
+      this._finishMove(d, trash, e);
+    } else if (!d.moved && !d.held) {
+      this._tap(d, e);
+    }
+    this._emit('dragend');
     this._refreshGhost();
-    this._updateGhost(e.clientX, e.clientY);
-    this.drag = saved;
+    if (e.pointerType !== 'mouse') this.ghost.visible = false;
+    if (onCanvas) this._updateHover(e.clientX, e.clientY);
+  }
+
+  _finishMove(d, trash, e) {
+    this.dispatchEvent(new CustomEvent('trashhover', { detail: false }));
+    if (trash) { this._changed(); return; } // already removed when lifted
+    this._updateGhost(e.clientX, e.clientY, d.items);
+    const pl = this.ghostPlacement;
+    if (!pl) { this._restore(d); return; } // dropped off-stage: put everything back
+    // Moved bricks go to the end of the build order, bottom first.
+    const placed = [...d.items]
+      .sort((a, b) => a.dy - b.dy)
+      .map((it) => this._addBrick({ t: it.t, c: it.c, r: it.r, x: pl.x + it.dx, z: pl.z + it.dz, y: pl.y + it.dy }));
+    this._changed();
+    // The brick stays selected after a move, so it can be nudged again.
+    if (d.wasPicked) this.pick(placed.find((b) => b.y === pl.y + d.items[0].dy && b.x === pl.x && b.z === pl.z) ?? placed[0]);
+  }
+
+  /** Undo a lift: put the bricks back exactly where they were. */
+  _restore(d) {
+    this.history.pop();
+    for (const it of d.items) this._addBrick(it.original, false);
+    this._changed();
+    if (d.wasPicked) this.pick(d.items[0].original);
+  }
+
+  _tap(d, e) {
+    if (this.tool === 'delete') {
+      const b = d.target;
+      if (b) { this._record(); this._removeBrick(b); this._changed(); }
+      return;
+    }
+    // With a brick selected, any tap first puts it down.
+    if (this.picked) { this.unpick(); return; }
+    if (this.controlMode === 'alpha') {
+      // Click places the palette brick (on the plate, or stacked on the brick that was clicked).
+      this._updateGhost(e.clientX, e.clientY, [{ ...this.selected, dx: 0, dy: 0, dz: 0 }]);
+      if (this.ghostPlacement) this._place(this.selected, this.ghostPlacement);
+      return;
+    }
+    // beta: a quick tap does nothing; selecting needs a press and hold.
+  }
+
+  _place(src, pl) {
+    this._record();
+    this._addBrick({ t: src.t, c: src.c, r: src.r, x: pl.x, z: pl.z, y: pl.y });
+    this._changed();
   }
 
   _cancel() {
     const d = this.drag;
+    clearTimeout(d?.holdTimer);
     this.drag = null;
     if (this.stage.controls) this.stage.controls.enabled = true;
-    if (d?.kind === 'move') { this.history.pop(); this._addBrick(d.original, false); this._changed(); }
+    if (d?.kind === 'move') this._restore(d);
     this.ghost.visible = false;
+    this._emit('dragend');
   }
 
   _key(e) {
     if (e.target.closest?.('input, textarea')) return;
     const k = e.key.toLowerCase();
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? this.redo() : this.undo(); }
-    else if (mod && k === 'y') { e.preventDefault(); this.redo(); }
-    else if (k === 'r' && !mod) this.rotate();
-    else if ((k === 'delete' || k === 'backspace' || k === 'x') && this.hovered && !this.drag) {
-      this._record(); this._removeBrick(this.hovered); this.hovered = null; this.hoverBox.visible = false; this._changed();
+    if (mod && k === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) this.redo(); else this.undo();
+    } else if (mod && k === 'y') {
+      e.preventDefault();
+      this.redo();
+    } else if (mod) {
+      return;
+    } else if (k === 'r') {
+      this.rotate();
+    } else if (k === 'c') {
+      this.setCameraMode(!this.cameraMode);
+    } else if (k === 'delete' || k === 'backspace' || k === 'x') {
+      if (this.picked) this.deleteAction();
+      else if (this.hovered && !this.drag) {
+        this._record(); this._removeBrick(this.hovered); this.hovered = null; this.hoverBox.visible = false; this._changed();
+      }
     } else if (k === 'escape') {
-      if (this.drag?.kind === 'move') this._cancel(); else { this.drag = null; if (this.stage.controls) this.stage.controls.enabled = true; }
+      if (this.drag) this._cancel();
+      else this.unpick();
       this._refreshGhost();
     }
   }
 
   /* ------------------------------------------------------------ history + persistence */
+
+  _emit(name) { this.dispatchEvent(new Event(name)); }
 
   _record() {
     this.history.push(JSON.stringify(this.getBricks()));
@@ -417,7 +739,7 @@ export class Builder extends EventTarget {
 
   _changed() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.getBricks())); } catch { /* private mode */ }
-    this.dispatchEvent(new Event('change'));
+    this._emit('change');
   }
 
   _load() {
@@ -425,5 +747,17 @@ export class Builder extends EventTarget {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
       if (Array.isArray(saved)) for (const b of saved) this._addBrick(b, false);
     } catch { /* ignore broken saves */ }
+  }
+
+  _savePrefs() {
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ controlMode: this.controlMode, cameraMode: this.cameraMode })); } catch { /* ignore */ }
+  }
+
+  _loadPrefs() {
+    try {
+      const p = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+      if (CONTROL_MODES.includes(p.controlMode)) this.controlMode = p.controlMode;
+      this.cameraMode = !!p.cameraMode;
+    } catch { /* ignore */ }
   }
 }

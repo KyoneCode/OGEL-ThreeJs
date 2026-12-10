@@ -5,6 +5,7 @@ const ICONS = {
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   undo: '<svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
   redo: '<svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg>',
+  camera: '<svg viewBox="0 0 24 24"><path d="M3 8h3l2-3h8l2 3h3v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   clear: '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg>',
 };
 
@@ -26,23 +27,32 @@ function brickIcon(type, hex) {
 
 export function createUI(root, builder) {
   root.innerHTML = `
-    <aside class="bb-panel" aria-label="Brick palette">
+    <aside class="bb-panel" aria-label="Build settings">
       <div class="bb-scroll">
         <section><h3>Bricks</h3><div class="bb-types" data-kind="3"></div></section>
         <section><h3>Plates</h3><div class="bb-types" data-kind="1"></div></section>
         <section><h3>Color</h3><div class="bb-colors"></div></section>
-        <section class="bb-tools">
-          <button data-act="rotate" title="Rotate (R)">${ICONS.rotate}<span>Rotate</span></button>
-          <button data-act="delete" title="Delete tool">${ICONS.trash}<span>Delete</span></button>
-          <button data-act="undo" title="Undo (Ctrl+Z)">${ICONS.undo}<span>Undo</span></button>
-          <button data-act="redo" title="Redo (Ctrl+Shift+Z)">${ICONS.redo}<span>Redo</span></button>
-          <button data-act="clear" title="Remove all bricks">${ICONS.clear}<span>Clear</span></button>
-        </section>
       </div>
       <div class="bb-trash">${ICONS.trash}<span>Drop here to delete</span></div>
     </aside>
-    <div class="bb-status"><span class="bb-count">0 bricks</span></div>
-    <div class="bb-hint">Drag a brick onto the plate, or pick one and click to place. Drag a placed brick to move it. <b>R</b> rotates, drag empty space to orbit.</div>
+    <nav class="bb-toolbar" aria-label="Controls">
+      <div class="bb-seg" role="radiogroup" aria-label="Control mode">
+        <button data-mode="alpha" title="AlphaControl: pick a brick, click to place. Press and hold a brick to select it.">Alpha</button>
+        <button data-mode="beta" title="BetaControl: drag bricks in from the panel. Press and hold a brick to select it.">Beta</button>
+      </div>
+      <span class="bb-sep"></span>
+      <button data-act="camera" title="Camera mode (C): dragging only moves the camera">${ICONS.camera}<span>Camera</span></button>
+      <span class="bb-sep"></span>
+      <button data-act="rotate" title="Rotate (R)">${ICONS.rotate}<span>Rotate</span></button>
+      <button data-act="delete" title="Delete">${ICONS.trash}<span>Delete</span></button>
+      <span class="bb-sep"></span>
+      <button data-act="undo" title="Undo (Ctrl+Z)">${ICONS.undo}<span>Undo</span></button>
+      <button data-act="redo" title="Redo (Ctrl+Shift+Z)">${ICONS.redo}<span>Redo</span></button>
+      <button data-act="clear" title="Remove all bricks">${ICONS.clear}<span>Clear</span></button>
+      <span class="bb-sep"></span>
+      <span class="bb-count">0 bricks</span>
+    </nav>
+    <div class="bb-hint"></div>
   `;
 
   const panel = root.querySelector('.bb-panel');
@@ -57,6 +67,7 @@ export function createUI(root, builder) {
     root.querySelector(`.bb-types[data-kind="${type.h}"]`).appendChild(btn);
     btn.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
+      e.preventDefault(); // no text selection / long-press callout starting on the palette
       builder.select({ t });
       builder.beginPaletteDrag(e);
     });
@@ -74,15 +85,26 @@ export function createUI(root, builder) {
     colorsEl.appendChild(sw);
   });
 
-  root.querySelector('.bb-tools').addEventListener('click', (e) => {
-    const act = e.target.closest('button')?.dataset.act;
+  root.querySelector('.bb-toolbar').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    if (btn.dataset.mode) builder.setControlMode(btn.dataset.mode);
+    const act = btn.dataset.act;
+    if (act === 'camera') builder.setCameraMode(!builder.cameraMode);
     if (act === 'rotate') builder.rotate();
-    if (act === 'delete') builder.setTool(builder.tool === 'delete' ? 'build' : 'delete');
+    if (act === 'delete') builder.deleteAction();
     if (act === 'undo') builder.undo();
     if (act === 'redo') builder.redo();
     if (act === 'clear') builder.clear();
   });
 
+  const hint = () => {
+    if (builder.cameraMode) return 'Camera mode: drag to orbit, scroll or pinch to zoom. Bricks are locked. Press <b>C</b> to exit.';
+    if (builder.tool === 'delete') return 'Click bricks to delete them. Press Delete again to stop.';
+    if (builder.picked) return 'Selected: drag it to move it (bricks on top come along). <b>R</b> rotates, a color repaints it, Delete removes it. Tap it or empty space to put it down.';
+    if (builder.controlMode === 'alpha') return 'AlphaControl: pick a brick and click the plate (or a brick) to place it, or drag it in. Press and hold a placed brick to select it, then drag to move.';
+    return 'BetaControl: drag a brick from the panel onto the plate. Press and hold a placed brick to select it, then drag to move.';
+  };
   const refresh = () => {
     const { t, c } = builder.selected;
     const hex = COLORS[c].hex;
@@ -92,7 +114,11 @@ export function createUI(root, builder) {
     });
     root.querySelectorAll('.bb-swatch').forEach((s) => s.classList.toggle('active', +s.dataset.c === c));
     root.querySelector('[data-act="delete"]').classList.toggle('active', builder.tool === 'delete');
+    root.querySelector('[data-act="camera"]').classList.toggle('on', builder.cameraMode);
+    root.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === builder.controlMode));
     root.classList.toggle('bb-delete-mode', builder.tool === 'delete');
+    root.classList.toggle('bb-has-pick', !!builder.picked);
+    root.querySelector('.bb-hint').innerHTML = hint();
   };
   const count = () => {
     const n = builder.bricks.length;
