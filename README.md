@@ -16,11 +16,20 @@ npm install
 npm run dev
 ```
 
-Then open the URL Vite prints (usually http://localhost:5173). Build something, open
-**Share**, and copy the seed.
+Then open the URL Vite prints (usually http://localhost:5173). That's the landing page; the
+builder is at `/builder.html`. Build something, open **Share**, and copy the seed.
 
-To host the builder and the hero demo yourself (GitHub Pages, Netlify, any static host):
-`npm run build:site` writes a static site to `build/site/`.
+`builder.html#seed=bb1.…` opens a seed straight in the builder (it asks first if you already
+have bricks on the plate). The seed stays in the URL hash, so it never reaches a server.
+
+### Host the website
+
+`npm run build:site` writes a static site to `build/site/`: the landing page (`index.html`),
+the builder (`builder.html`) and the hero demo (`hero.html`). All links are relative, so it
+works from any folder.
+
+- **GitHub Pages:** publish `build/site/` (for example with the `actions/deploy-pages` action).
+- **Netlify / Vercel:** build command `npm run build:site`, output folder `build/site`.
 
 ## Use the hero on your site
 
@@ -134,7 +143,8 @@ scrolls normally over it. Try it with **Share → Preview as hero**, or open `he
 | `loop` | off | build, hold, take apart, build again |
 | `hold` | `3` | seconds to show the finished build before looping |
 | `orbit` | `6` | camera orbit in degrees per second, `0` = still |
-| `angle` | `30` | camera height in degrees |
+| `angle` | `30` | camera height in degrees (5 to 85) |
+| `zoom` | `1` | closer (above 1) or further (below 1) than the automatic framing |
 | `frame` | `build` | `build` zooms to the bricks, `plate` shows the whole baseplate |
 | `background` | `studio` | `studio` (soft white room) or `transparent` (your page shows through) |
 | `baseplate` | shown | `hide` shows only the bricks |
@@ -167,8 +177,12 @@ src/
     style.css
   player/
     brick-hero.js  the <brick-hero> web component
-  main.js          builder page (index.html)
+  site/            landing page: site.js, site.css, i18n.js (EN / ID), samples.js (generated)
+  main.js          builder page (builder.html)
+index.html         landing page
+builder.html       the builder
 hero.html          hero demo page
+scripts/           sample builds as code (house, rocket, robot); node scripts/samples.mjs
 types/             TypeScript types for the package
 vite.config.js     builder site build (npm run build:site -> build/site/)
 vite.lib.config.js package build (npm run build -> dist/)
@@ -187,4 +201,12 @@ LICENSE).
 
 ## License
 
-MIT
+Brick Builder is **free for noncommercial use** under the
+[PolyForm Noncommercial License 1.0.0](LICENSE): personal projects, learning, schools,
+hobby sites, research and charities are all fine.
+
+**Commercial use?** Using it on a business website, in a paid product or in client work needs a
+commercial license. Contact: tiogamersjuga@gmail.com
+
+Versions published before this change (npm `brick-builder@0.1.0`) were released under the MIT
+license, and anyone who got those copies keeps the MIT terms for them.

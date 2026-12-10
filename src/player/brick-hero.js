@@ -16,6 +16,7 @@ import { Stage } from '../core/stage.js';
  *   hold            seconds to show the finished build before looping (default 3)
  *   orbit           camera orbit speed in degrees per second (default 6, 0 = still)
  *   angle           camera elevation in degrees (default 30)
+ *   zoom            closer (> 1) or further (< 1) than the automatic framing (default 1)
  *   frame           "build" (default, zoom to the bricks) or "plate" (show the whole plate)
  *   background      "studio" (default, soft white room) or "transparent" (sits on your page)
  *   baseplate       "hide" to drop the green plate and show only the bricks
@@ -57,7 +58,7 @@ function applyStyles(root) {
 }
 
 export class BrickHero extends HTMLElement {
-  static observedAttributes = ['seed', 'orbit', 'angle', 'frame', 'baseplate', 'loop', 'paused'];
+  static observedAttributes = ['seed', 'orbit', 'angle', 'zoom', 'frame', 'baseplate', 'loop', 'paused'];
 
   constructor() {
     super();
@@ -99,7 +100,7 @@ export class BrickHero extends HTMLElement {
     if (!this._stage || oldValue === value) return;
     if (name === 'seed' || name === 'frame' || name === 'baseplate') this._loadSeed();
     else if (name === 'paused') this._playing = value === null;
-    else if (name === 'angle') this._frameCamera();
+    else if (name === 'angle' || name === 'zoom') this._frameCamera();
     else if (name === 'orbit') this._applyCamera();
   }
 
@@ -208,7 +209,8 @@ export class BrickHero extends HTMLElement {
       }
     }
     const sphere = box.getBoundingSphere(new THREE.Sphere());
-    this._stage.frameSphere(sphere.center, Math.max(sphere.radius, 3), {
+    const zoom = Math.min(4, Math.max(0.25, this._num('zoom', 1)));
+    this._stage.frameSphere(sphere.center, Math.max(sphere.radius, 3) / zoom, {
       azimuth: 40,
       elevation: Math.min(85, Math.max(5, this._num('angle', 30))), // stay above the plate, never straight down
     });

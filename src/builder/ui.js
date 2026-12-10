@@ -184,7 +184,7 @@ export function createUI(root, builder) {
     if (act === 'clear') builder.clear();
   });
 
-  createSharePanel(root, builder, root.querySelector('[data-act="share"]'));
+  const share = createSharePanel(root, builder, root.querySelector('[data-act="share"]'));
 
   // Settings popover: lives outside the (scrollable) toolbar so it isn't clipped.
   const settings = root.querySelector('.bb-settings');
@@ -351,4 +351,5 @@ export function createUI(root, builder) {
 
   refresh();
   count();
+  return { share };
 }

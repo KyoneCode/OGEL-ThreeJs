@@ -168,5 +168,12 @@ export function createSharePanel(root, builder, button) {
   window.addEventListener('resize', () => { if (!panel.hidden) place(); });
   button.closest('.bb-toolbar')?.addEventListener('scroll', () => { if (!panel.hidden) place(); }, { passive: true });
 
-  return { toggle, load };
+  /** Open the panel with a seed filled in and try to load it (asks first if it replaces bricks). */
+  const openWith = async (text) => {
+    toggle(true);
+    input.value = text;
+    if (await load(text)) input.value = '';
+  };
+
+  return { toggle, load, openWith };
 }

@@ -3,13 +3,155 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Brick Builder</title>
+  <title>Brick Builder · Build, share, and animate brick builds in 3D</title>
+  <meta name="description" content="Snap shiny plastic bricks together in 3D, share your build as a short seed, and put it on any website as an animated hero background with one web component." />
+  <meta property="og:title" content="Brick Builder" />
+  <meta property="og:description" content="Build with bricks in 3D, share it as a seed, and play it as a hero background on any website." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect y=%224%22 width=%2216%22 height=%2210%22 rx=%221%22 fill=%22%23c91a09%22/%3E%3Crect x=%222%22 y=%221%22 width=%224%22 height=%223%22 fill=%22%23c91a09%22/%3E%3Crect x=%2210%22 y=%221%22 width=%224%22 height=%223%22 fill=%22%23c91a09%22/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/src/builder/style.css" />
+  <link rel="stylesheet" href="/src/site/site.css" />
 </head>
 <body>
-  <div id="stage"></div>
-  <div id="ui"></div>
-  <script type="module" src="/src/main.js"></script>
+  <header class="nav">
+    <a class="logo" href="#top" aria-label="Brick Builder">
+      <svg viewBox="0 0 32 24" width="32" height="24" aria-hidden="true"><rect y="8" width="32" height="16" rx="2" fill="#c91a09"/><rect x="4" y="2" width="9" height="7" rx="1.5" fill="#c91a09"/><rect x="19" y="2" width="9" height="7" rx="1.5" fill="#c91a09"/></svg>
+      <span>Brick Builder</span>
+    </a>
+    <nav class="nav-links">
+      <a href="#play" data-i18n="nav.play">Play</a>
+      <a href="#dev" data-i18n="nav.dev">For developers</a>
+      <a href="https://github.com/KyoneCode/OGEL-ThreeJs" rel="noopener">GitHub</a>
+    </nav>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-lang="en">EN</button>
+      <button type="button" data-lang="id">ID</button>
+    </div>
+    <a class="btn btn-primary btn-small" href="builder.html" data-i18n="nav.build">Start building</a>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <brick-hero id="hero-house" class="hero-bg" background="transparent" loop hold="4" orbit="5" angle="28" zoom="1.15" duration="9"></brick-hero>
+      <div class="hero-copy">
+        <p class="kicker" data-i18n="hero.kicker">Free for noncommercial use · runs in your browser</p>
+        <h1 data-i18n="hero.title">Build it. Share it. Watch it build itself.</h1>
+        <p class="lead" data-i18n="hero.lead">Snap shiny plastic bricks together in 3D, then turn your build into a short code called a seed.</p>
+        <div class="cta">
+          <a class="btn btn-primary" href="builder.html" data-i18n="hero.cta">Start building</a>
+          <a class="btn btn-ghost" href="#dev" data-i18n="hero.cta2">Put it on my website</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="play" class="section play">
+      <div class="wrap">
+        <p class="kicker" data-i18n="play.kicker">For kids (and grown-ups)</p>
+        <h2 data-i18n="play.title">A box of bricks that never runs out</h2>
+        <p class="lead" data-i18n="play.lead">No account, nothing to install.</p>
+        <ol class="steps">
+          <li class="step c-red"><span class="num">1</span><h3 data-i18n="play.s1.t">Pick a brick</h3><p data-i18n="play.s1.d"></p></li>
+          <li class="step c-yellow"><span class="num">2</span><h3 data-i18n="play.s2.t">Drag it on</h3><p data-i18n="play.s2.d"></p></li>
+          <li class="step c-blue"><span class="num">3</span><h3 data-i18n="play.s3.t">Share your seed</h3><p data-i18n="play.s3.d"></p></li>
+        </ol>
+        <p class="note" data-i18n="play.note"></p>
+
+        <h2 class="gallery-title" data-i18n="gallery.title">Try one of these</h2>
+        <p class="lead" data-i18n="gallery.lead"></p>
+        <div class="gallery">
+          <article class="card" data-sample="rocket">
+            <brick-hero class="card-hero" quality="low" orbit="12" loop hold="2" duration="4"></brick-hero>
+            <div class="card-foot"><h3 data-i18n="gallery.rocket">Rocket</h3><a class="btn btn-small btn-primary" data-i18n="gallery.open">Build on this</a></div>
+          </article>
+          <article class="card" data-sample="robot">
+            <brick-hero class="card-hero" quality="low" orbit="12" loop hold="2" duration="4"></brick-hero>
+            <div class="card-foot"><h3 data-i18n="gallery.robot">Robot</h3><a class="btn btn-small btn-primary" data-i18n="gallery.open">Build on this</a></div>
+          </article>
+          <article class="card" data-sample="house">
+            <brick-hero class="card-hero" quality="low" orbit="10" loop hold="2" duration="6" zoom="1.5"></brick-hero>
+            <div class="card-foot"><h3 data-i18n="gallery.house">Modern house</h3><a class="btn btn-small btn-primary" data-i18n="gallery.open">Build on this</a></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="dev" class="section dev">
+      <div class="wrap">
+        <p class="kicker" data-i18n="dev.kicker">For web developers</p>
+        <h2 data-i18n="dev.title">Your build as a hero background, in one tag</h2>
+        <p class="lead" data-i18n="dev.lead"></p>
+
+        <div class="playground">
+          <div class="pg-stage">
+            <brick-hero id="pg-hero" loop orbit="6" zoom="1.3"></brick-hero>
+            <span class="pg-label" data-i18n="dev.preview">Live preview</span>
+          </div>
+          <form class="pg-controls" autocomplete="off">
+            <label class="field"><span data-i18n="dev.sample">Build</span>
+              <select name="sample">
+                <option value="house" data-i18n="gallery.house">Modern house</option>
+                <option value="rocket" data-i18n="gallery.rocket">Rocket</option>
+                <option value="robot" data-i18n="gallery.robot">Robot</option>
+              </select>
+            </label>
+            <fieldset class="field seg"><legend data-i18n="dev.background">Background</legend>
+              <label><input type="radio" name="background" value="studio" checked /><span data-i18n="dev.bg.studio">Studio</span></label>
+              <label><input type="radio" name="background" value="transparent" /><span data-i18n="dev.bg.transparent">Transparent</span></label>
+            </fieldset>
+            <label class="field"><span data-i18n="dev.orbit">Orbit speed</span><input type="range" name="orbit" min="0" max="30" step="1" value="6" /><output name="orbitOut">6</output></label>
+            <label class="field"><span data-i18n="dev.angle">Camera angle</span><input type="range" name="angle" min="5" max="85" step="1" value="30" /><output name="angleOut">30</output></label>
+            <label class="field"><span data-i18n="dev.zoom">Zoom</span><input type="range" name="zoom" min="0.5" max="2" step="0.05" value="1.3" /><output name="zoomOut">1.3</output></label>
+            <div class="checks">
+              <label><input type="checkbox" name="loop" checked /><span data-i18n="dev.loop">Loop</span></label>
+              <label><input type="checkbox" name="baseplate" checked /><span data-i18n="dev.baseplate">Baseplate</span></label>
+              <button type="button" class="btn btn-small btn-ghost" data-act="replay" data-i18n="dev.replay">Replay</button>
+            </div>
+            <label class="field wide"><span data-i18n="dev.custom">Or paste your own seed</span><textarea name="seed" rows="2" spellcheck="false" placeholder="bb1.…"></textarea></label>
+            <p class="pg-msg" role="status"></p>
+          </form>
+        </div>
+
+        <div class="snippet">
+          <div class="snippet-head">
+            <b data-i18n="dev.snippet">Your snippet</b>
+            <div class="tabs" role="tablist">
+              <button type="button" role="tab" data-tab="cdn" aria-selected="true" data-i18n="dev.tab.cdn">CDN</button>
+              <button type="button" role="tab" data-tab="npm" aria-selected="false" data-i18n="dev.tab.npm">npm</button>
+            </div>
+            <button type="button" class="btn btn-small btn-primary" data-act="copy" data-i18n="dev.copy">Copy</button>
+          </div>
+          <pre><code id="snippet-code"></code></pre>
+        </div>
+
+        <ul class="features">
+          <li><h3 data-i18n="dev.f1.t">Light</h3><p data-i18n="dev.f1.d"></p></li>
+          <li><h3 data-i18n="dev.f2.t">Polite</h3><p data-i18n="dev.f2.d"></p></li>
+          <li><h3 data-i18n="dev.f3.t">Safe seeds</h3><p data-i18n="dev.f3.d"></p></li>
+          <li><h3 data-i18n="dev.f4.t">Works anywhere</h3><p data-i18n="dev.f4.d"></p></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section seed">
+      <div class="wrap narrow">
+        <h2 data-i18n="seed.title">What is a seed?</h2>
+        <p class="lead" data-i18n="seed.lead"></p>
+        <code class="seed-sample" id="seed-sample"></code>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <div class="foot-links">
+        <a href="builder.html" data-i18n="nav.build">Start building</a>
+        <a href="https://github.com/KyoneCode/OGEL-ThreeJs" rel="noopener">GitHub</a>
+        <a href="https://www.npmjs.com/package/brick-builder" rel="noopener">npm</a>
+        <a href="https://github.com/KyoneCode/OGEL-ThreeJs/blob/main/LICENSE" rel="noopener" data-i18n="footer.license">Free for noncommercial use (PolyForm Noncommercial 1.0.0)</a>
+        <a href="mailto:tiogamersjuga@gmail.com?subject=Brick%20Builder%20commercial%20license" data-i18n="footer.commercial">Commercial use? Get a license</a>
+      </div>
+      <p class="foot-note" data-i18n="footer.note"></p>
+    </div>
+  </footer>
+
+  <script type="module" src="/src/site/site.js"></script>
 </body>
 </html>

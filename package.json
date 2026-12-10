@@ -1,6 +1,6 @@
 {
   "name": "brick-builder",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Build with plastic bricks in three.js and turn any build into a seed that animates as a hero background.",
   "keywords": [
     "three.js",
@@ -12,7 +12,7 @@
     "3d",
     "animation"
   ],
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "author": "KyoneCode (https://github.com/KyoneCode)",
   "repository": {
     "type": "git",
