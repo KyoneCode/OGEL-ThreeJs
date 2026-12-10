@@ -15,6 +15,8 @@ html, body, #stage, #ui, canvas {
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
 }
+/* No double-tap-to-zoom wait: rapid taps and drags register immediately. */
+html, body, #ui { touch-action: manipulation; }
 #stage { position: fixed; inset: 0; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
 #ui > * { pointer-events: auto; }
@@ -34,9 +36,10 @@ html, body, #stage, #ui, canvas {
 .bb-type {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   min-height: 64px; padding: 6px 4px; border-radius: 12px; border: 1px solid transparent;
-  background: rgba(255,255,255,.6); cursor: grab; touch-action: pan-x; color: var(--bb-muted); font-size: 11px;
+  background: rgba(255,255,255,.6); cursor: grab; touch-action: none; color: var(--bb-muted); font-size: 11px;
   transition: background .15s, border-color .15s, transform .1s;
 }
+.bb-type > * { pointer-events: none; } /* touches always target the button itself */
 .bb-type svg { max-width: 100%; height: auto; max-height: 34px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.15)); }
 .bb-type:hover { background: #fff; }
 .bb-type:active { cursor: grabbing; transform: scale(.97); }

@@ -69,9 +69,66 @@ export function createUI(root, builder) {
       if (e.button !== 0) return;
       e.preventDefault(); // no text selection / long-press callout starting on the palette
       builder.select({ t });
-      builder.beginPaletteDrag(e);
+      if (e.pointerType === 'mouse') builder.beginPaletteDrag(e);
+      else startTouchGesture(e);
     });
   });
+
+  /*
+   * Touch on a palette button: we decide ourselves whether the finger is scrolling the panel or
+   * dragging a brick out. (Leaving it to the browser with touch-action: pan-x made it hold back
+   * pointer events while it guessed, then cancel the drag whenever the finger moved sideways.)
+   * Moving along the panel's scroll direction scrolls it; any other direction drags the brick.
+   */
+  const scroller = root.querySelector('.bb-scroll');
+  const DECIDE_PX = 8;
+  let gesture = null;
+  let glide = 0;
+  function startTouchGesture(e) {
+    cancelAnimationFrame(glide);
+    const horizontal = scroller.scrollWidth > scroller.clientWidth + 1;
+    gesture = {
+      id: e.pointerId, x: e.clientX, y: e.clientY, type: e.pointerType, mode: null, horizontal,
+      scroll0: horizontal ? scroller.scrollLeft : scroller.scrollTop, last: 0, lastT: performance.now(), v: 0,
+    };
+  }
+  window.addEventListener('pointermove', (e) => {
+    const g = gesture;
+    if (!g || e.pointerId !== g.id) return;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (!g.mode) {
+      if (Math.hypot(dx, dy) < DECIDE_PX) return;
+      const along = g.horizontal ? Math.abs(dx) : Math.abs(dy);
+      const across = g.horizontal ? Math.abs(dy) : Math.abs(dx);
+      g.mode = along > across ? 'scroll' : 'drag';
+      if (g.mode === 'drag') {
+        gesture = null;
+        builder.beginPaletteDrag({ clientX: g.x, clientY: g.y, pointerType: g.type });
+        return; // the builder's own pointermove listener picks up this same event
+      }
+    }
+    const delta = g.horizontal ? dx : dy;
+    const now = performance.now();
+    g.v = (delta - g.last) / Math.max(1, now - g.lastT); // px per ms, for a little momentum
+    g.last = delta; g.lastT = now;
+    if (g.horizontal) scroller.scrollLeft = g.scroll0 - delta; else scroller.scrollTop = g.scroll0 - delta;
+  }, { passive: true });
+  const endGesture = (e) => {
+    const g = gesture;
+    if (!g || e.pointerId !== g.id) return;
+    gesture = null;
+    if (g.mode !== 'scroll' || performance.now() - g.lastT > 80) return;
+    let v = -g.v * 16; // px per frame
+    const step = () => {
+      if (Math.abs(v) < 0.4) return;
+      if (g.horizontal) scroller.scrollLeft += v; else scroller.scrollTop += v;
+      v *= 0.93;
+      glide = requestAnimationFrame(step);
+    };
+    glide = requestAnimationFrame(step);
+  };
+  window.addEventListener('pointerup', endGesture);
+  window.addEventListener('pointercancel', endGesture);
 
   // Color swatches
   const colorsEl = root.querySelector('.bb-colors');
@@ -105,11 +162,16 @@ export function createUI(root, builder) {
     if (builder.controlMode === 'alpha') return 'AlphaControl: pick a brick and click the plate (or a brick) to place it, or drag it in. Press and hold a placed brick to select it, then drag to move.';
     return 'BetaControl: drag a brick from the panel onto the plate. Press and hold a placed brick to select it, then drag to move.';
   };
+  let iconColor = -1;
   const refresh = () => {
     const { t, c } = builder.selected;
     const hex = COLORS[c].hex;
+    // Only redraw the icons when the color changes: replacing the element under a finger
+    // mid-touch makes mobile browsers drop the rest of that touch.
+    const recolor = c !== iconColor;
+    iconColor = c;
     root.querySelectorAll('.bb-type').forEach((b) => {
-      b.innerHTML = brickIcon(BRICK_TYPES[b.dataset.t], hex) + `<span>${BRICK_TYPES[b.dataset.t].label}</span>`;
+      if (recolor) b.innerHTML = brickIcon(BRICK_TYPES[b.dataset.t], hex) + `<span>${BRICK_TYPES[b.dataset.t].label}</span>`;
       b.classList.toggle('active', +b.dataset.t === t && builder.tool === 'build');
     });
     root.querySelectorAll('.bb-swatch').forEach((s) => s.classList.toggle('active', +s.dataset.c === c));
