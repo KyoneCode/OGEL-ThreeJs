@@ -55,6 +55,7 @@ export class Builder extends EventTarget {
     this.tool = 'build';                     // 'build' | 'delete'
     this.controlMode = 'alpha';
     this.cameraMode = false;                 // when on, pointer drags only move the camera
+    this.showOutline = true;                 // blue outline around the selected brick + its stack
     this.picked = null;                      // the selected (floating) brick
     this.pickedGroup = [];                   // picked brick + everything stacked on it
     this.history = [];
@@ -164,6 +165,17 @@ export class Builder extends EventTarget {
     this.cameraMode = !!on;
     if (this.cameraMode) { this.ghost.visible = false; this.hoverBox.visible = false; }
     this.stage.renderer.domElement.style.cursor = this.cameraMode ? 'grab' : '';
+    this._savePrefs();
+    this._emit('select');
+  }
+
+  /** Show or hide the blue outline around a selection (the lift and glow stay either way). */
+  setOutline(on) {
+    this.showOutline = !!on;
+    for (const b of this.pickedGroup) {
+      this._clearPickVisuals(b);
+      this._applyPickVisuals(b, b === this.picked);
+    }
     this._savePrefs();
     this._emit('select');
   }
@@ -362,6 +374,7 @@ export class Builder extends EventTarget {
       mat.emissive = new THREE.Color(COLORS[b.c].hex).multiplyScalar(0.18);
       b.mesh.material = mat;
     }
+    if (!this.showOutline) return;
     const geo = b.mesh.geometry;
     geo.computeBoundingBox();
     const size = geo.boundingBox.getSize(new THREE.Vector3());
@@ -750,7 +763,7 @@ export class Builder extends EventTarget {
   }
 
   _savePrefs() {
-    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ controlMode: this.controlMode, cameraMode: this.cameraMode })); } catch { /* ignore */ }
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ controlMode: this.controlMode, cameraMode: this.cameraMode, showOutline: this.showOutline })); } catch { /* ignore */ }
   }
 
   _loadPrefs() {
@@ -758,6 +771,7 @@ export class Builder extends EventTarget {
       const p = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
       if (CONTROL_MODES.includes(p.controlMode)) this.controlMode = p.controlMode;
       this.cameraMode = !!p.cameraMode;
+      if (p.showOutline === false) this.showOutline = false;
     } catch { /* ignore */ }
   }
 }

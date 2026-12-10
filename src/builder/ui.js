@@ -1,10 +1,11 @@
-import { BRICK_TYPES, COLORS } from '../core/constants.js';
+import { BRICK_TYPES, COLORS, footprint } from '../core/constants.js';
 
 const ICONS = {
   rotate: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   undo: '<svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
   redo: '<svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg>',
+  gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   camera: '<svg viewBox="0 0 24 24"><path d="M3 8h3l2-3h8l2 3h3v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   clear: '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg>',
 };
@@ -36,10 +37,7 @@ export function createUI(root, builder) {
       <div class="bb-trash">${ICONS.trash}<span>Drop here to delete</span></div>
     </aside>
     <nav class="bb-toolbar" aria-label="Controls">
-      <div class="bb-seg" role="radiogroup" aria-label="Control mode">
-        <button data-mode="alpha" title="AlphaControl: pick a brick, click to place. Press and hold a brick to select it.">Alpha</button>
-        <button data-mode="beta" title="BetaControl: drag bricks in from the panel. Press and hold a brick to select it.">Beta</button>
-      </div>
+      <button data-act="settings" title="Settings" aria-haspopup="true" aria-expanded="false">${ICONS.gear}<span>Settings</span></button>
       <span class="bb-sep"></span>
       <button data-act="camera" title="Camera mode (C): dragging only moves the camera">${ICONS.camera}<span>Camera</span></button>
       <span class="bb-sep"></span>
@@ -52,6 +50,19 @@ export function createUI(root, builder) {
       <span class="bb-sep"></span>
       <span class="bb-count">0 bricks</span>
     </nav>
+    <div class="bb-settings" role="dialog" aria-label="Settings" hidden>
+      <div class="bb-setting">
+        <div><b>Control mode</b><small class="bb-mode-desc"></small></div>
+        <div class="bb-seg" role="radiogroup" aria-label="Control mode">
+          <button data-mode="alpha" role="radio">Alpha</button>
+          <button data-mode="beta" role="radio">Beta</button>
+        </div>
+      </div>
+      <label class="bb-setting">
+        <div><b>Selection outline</b><small>Blue box around a selected brick and its stack</small></div>
+        <input type="checkbox" class="bb-switch" data-setting="outline" />
+      </label>
+    </div>
     <div class="bb-hint"></div>
   `;
 
@@ -145,8 +156,8 @@ export function createUI(root, builder) {
   root.querySelector('.bb-toolbar').addEventListener('click', (e) => {
     const btn = e.target.closest('button');
     if (!btn) return;
-    if (btn.dataset.mode) builder.setControlMode(btn.dataset.mode);
     const act = btn.dataset.act;
+    if (act === 'settings') toggleSettings();
     if (act === 'camera') builder.setCameraMode(!builder.cameraMode);
     if (act === 'rotate') builder.rotate();
     if (act === 'delete') builder.deleteAction();
@@ -154,6 +165,33 @@ export function createUI(root, builder) {
     if (act === 'redo') builder.redo();
     if (act === 'clear') builder.clear();
   });
+
+  // Settings popover: lives outside the (scrollable) toolbar so it isn't clipped.
+  const settings = root.querySelector('.bb-settings');
+  const gear = root.querySelector('[data-act="settings"]');
+  const placeSettings = () => {
+    const r = gear.getBoundingClientRect();
+    const w = settings.offsetWidth;
+    settings.style.top = `${r.bottom + 8}px`;
+    settings.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - w - 8))}px`;
+  };
+  function toggleSettings(open = settings.hidden) {
+    settings.hidden = !open;
+    gear.classList.toggle('on', open);
+    gear.setAttribute('aria-expanded', String(open));
+    if (open) placeSettings();
+  }
+  settings.addEventListener('click', (e) => {
+    const mode = e.target.closest('[data-mode]')?.dataset.mode;
+    if (mode) builder.setControlMode(mode);
+  });
+  settings.querySelector('[data-setting="outline"]').addEventListener('change', (e) => builder.setOutline(e.target.checked));
+  document.addEventListener('pointerdown', (e) => {
+    if (!settings.hidden && !settings.contains(e.target) && !gear.contains(e.target)) toggleSettings(false);
+  });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !settings.hidden) toggleSettings(false); });
+  window.addEventListener('resize', () => { if (!settings.hidden) placeSettings(); });
+  root.querySelector('.bb-toolbar').addEventListener('scroll', () => { if (!settings.hidden) placeSettings(); }, { passive: true });
 
   const hint = () => {
     if (builder.cameraMode) return 'Camera mode: drag to orbit, scroll or pinch to zoom. Bricks are locked. Press <b>C</b> to exit.';
@@ -177,7 +215,15 @@ export function createUI(root, builder) {
     root.querySelectorAll('.bb-swatch').forEach((s) => s.classList.toggle('active', +s.dataset.c === c));
     root.querySelector('[data-act="delete"]').classList.toggle('active', builder.tool === 'delete');
     root.querySelector('[data-act="camera"]').classList.toggle('on', builder.cameraMode);
-    root.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === builder.controlMode));
+    root.querySelectorAll('[data-mode]').forEach((b) => {
+      const on = b.dataset.mode === builder.controlMode;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+    });
+    root.querySelector('.bb-mode-desc').textContent = builder.controlMode === 'alpha'
+      ? 'Alpha: click the plate to place, or drag bricks in'
+      : 'Beta: bricks only come in by dragging from the panel';
+    root.querySelector('[data-setting="outline"]').checked = builder.showOutline;
     root.classList.toggle('bb-delete-mode', builder.tool === 'delete');
     root.classList.toggle('bb-has-pick', !!builder.picked);
     root.querySelector('.bb-hint').innerHTML = hint();
@@ -192,8 +238,54 @@ export function createUI(root, builder) {
   builder.addEventListener('select', refresh);
   builder.addEventListener('change', count);
   builder.addEventListener('dragstart', () => root.classList.add('bb-dragging'));
-  builder.addEventListener('dragend', () => { root.classList.remove('bb-dragging', 'bb-moving'); panel.classList.remove('bb-trash-hot'); });
+  builder.addEventListener('dragend', () => {
+    root.classList.remove('bb-dragging', 'bb-moving');
+    panel.classList.remove('bb-trash-hot');
+    hideSprite();
+  });
+
+  // Drag sprite: a picture of the brick that follows the pointer while dragging, so there is
+  // feedback before the pointer reaches the plate. Over the plate it shrinks to a small badge and
+  // the 3D ghost takes over.
+  const sprite = document.createElement('div');
+  sprite.className = 'bb-drag-sprite';
+  sprite.setAttribute('aria-hidden', 'true');
+  root.appendChild(sprite);
+  let spriteKey = '';
+  function hideSprite() { sprite.classList.remove('show', 'over-plate'); spriteKey = ''; }
+  window.addEventListener('pointermove', (e) => {
+    const d = builder.drag;
+    if (!d?.brick || !d.moved) { if (spriteKey) hideSprite(); return; }
+    const { t, c, r } = d.brick;
+    const key = `${t}:${c}:${r & 1}`;
+    if (key !== spriteKey) {
+      const type = BRICK_TYPES[t];
+      const f = footprint(type, r);
+      // brickIcon draws d studs across and w down: swap so the sprite matches the rotation.
+      sprite.innerHTML = brickIcon({ w: f.w, d: f.d, h: type.h }, COLORS[c].hex);
+      spriteKey = key;
+    }
+    sprite.classList.add('show');
+    sprite.classList.toggle('touch', e.pointerType !== 'mouse');
+    sprite.classList.toggle('over-plate', builder.ghost.visible);
+    sprite.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
+  });
+  builder.addEventListener('select', () => { spriteKey = ''; });
   builder.addEventListener('trashhover', (e) => { root.classList.add('bb-moving'); panel.classList.toggle('bb-trash-hot', e.detail); });
+  // Small screens: show edge fades where a strip can scroll further.
+  const watchScroll = (el) => {
+    const update = () => {
+      const max = el.scrollWidth - el.clientWidth;
+      el.classList.toggle('bb-more-left', el.scrollLeft > 2);
+      el.classList.toggle('bb-more-right', el.scrollLeft < max - 2);
+    };
+    el.addEventListener('scroll', update, { passive: true });
+    new ResizeObserver(update).observe(el);
+    update();
+  };
+  watchScroll(root.querySelector('.bb-scroll'));
+  watchScroll(root.querySelector('.bb-toolbar'));
+
   refresh();
   count();
 }
