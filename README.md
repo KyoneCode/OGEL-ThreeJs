@@ -153,7 +153,7 @@ scrolls normally over it. Try it with **Share → Preview as hero**, or open `he
 | `allow-heavy` | off | play seeds over the warning limits (plates over 1000×1000, over 20,000 bricks) |
 | `paused` | off | start paused |
 
-Events: `ready`, `built`, `error` (`event.detail.message`). Methods: `play()`, `pause()`, `restart()`.
+Events: `ready`, `built`, `error` (`event.detail.message`). Methods: `play()`, `pause()`, `restart()`. Read-only: `brickCount`, `placedCount`.
 
 It creates nothing until it scrolls near the screen, stops rendering when off screen or in a
 hidden tab, and shows the finished build with no movement for visitors who prefer reduced motion.

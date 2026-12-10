@@ -26,7 +26,7 @@ import { Stage } from '../core/stage.js';
  *   paused          start paused (call .play() later)
  *
  * Events: "ready" (decoded, about to animate), "built" (animation finished), "error" (detail.message).
- * Methods: play(), pause(), restart().
+ * Methods: play(), pause(), restart(). Read-only: brickCount, placedCount.
  * Honors prefers-reduced-motion: shows the finished build with no movement.
  * Only renders while on screen; nothing is created until it first scrolls into view.
  */
@@ -109,6 +109,17 @@ export class BrickHero extends HTMLElement {
   play() { this._playing = true; this.removeAttribute('paused'); }
   pause() { this._playing = false; }
   restart() { this._elapsed = 0; this._phase = 'build'; this._playing = true; this._emittedBuilt = false; }
+
+  /** Number of bricks in the current build (0 before it loads). */
+  get brickCount() { return this._bricks.length; }
+
+  /** How many bricks are on the plate right now (counts down while a loop takes the build apart). */
+  get placedCount() {
+    const n = this._bricks.length;
+    if (!n) return 0;
+    if (this._phase === 'build') return this._step ? Math.min(n, Math.floor(this._elapsed / this._step) + 1) : n;
+    return this._bricks.reduce((k, b) => k + (b.mesh.visible ? 1 : 0), 0);
+  }
 
   /* ------------------------------------------------------------ setup */
 

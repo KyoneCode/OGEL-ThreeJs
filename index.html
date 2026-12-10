@@ -3,82 +3,123 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Brick Builder · Build, share, and animate brick builds in 3D</title>
-  <meta name="description" content="Snap shiny plastic bricks together in 3D, share your build as a short seed, and put it on any website as an animated hero background with one web component." />
+  <title>Brick Builder · Build with bricks, replay it on any website</title>
+  <meta name="description" content="A 3D brick builder kids can use with one finger, and a one-tag web component that plays any build back as a living hero background." />
+  <meta name="theme-color" content="#f5f2ea" />
   <meta property="og:title" content="Brick Builder" />
-  <meta property="og:description" content="Build with bricks in 3D, share it as a seed, and play it as a hero background on any website." />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect y=%224%22 width=%2216%22 height=%2210%22 rx=%221%22 fill=%22%23c91a09%22/%3E%3Crect x=%222%22 y=%221%22 width=%224%22 height=%223%22 fill=%22%23c91a09%22/%3E%3Crect x=%2210%22 y=%221%22 width=%224%22 height=%223%22 fill=%22%23c91a09%22/%3E%3C/svg%3E" />
+  <meta property="og:description" content="Build with bricks in 3D, share it as a seed, and replay it as a hero background on any website." />
+  <meta property="og:image" content="img/house.webp" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect y=%224%22 width=%2216%22 height=%2210%22 rx=%221%22 fill=%22%23d42a12%22/%3E%3Crect x=%222%22 y=%221%22 width=%224%22 height=%223%22 fill=%22%23d42a12%22/%3E%3Crect x=%2210%22 y=%221%22 width=%224%22 height=%223%22 fill=%22%23d42a12%22/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/src/site/site.css" />
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
+
   <header class="nav">
-    <a class="logo" href="#top" aria-label="Brick Builder">
-      <svg viewBox="0 0 32 24" width="32" height="24" aria-hidden="true"><rect y="8" width="32" height="16" rx="2" fill="#c91a09"/><rect x="4" y="2" width="9" height="7" rx="1.5" fill="#c91a09"/><rect x="19" y="2" width="9" height="7" rx="1.5" fill="#c91a09"/></svg>
-      <span>Brick Builder</span>
-    </a>
-    <nav class="nav-links">
-      <a href="#play" data-i18n="nav.play">Play</a>
-      <a href="#dev" data-i18n="nav.dev">For developers</a>
-      <a href="https://github.com/KyoneCode/OGEL-ThreeJs" rel="noopener">GitHub</a>
-    </nav>
-    <div class="lang" role="group" aria-label="Language">
-      <button type="button" data-lang="en">EN</button>
-      <button type="button" data-lang="id">ID</button>
+    <div class="nav-in">
+      <a class="logo" href="#top" aria-label="Brick Builder home">
+        <svg viewBox="0 0 32 24" width="30" height="22" aria-hidden="true"><rect y="8" width="32" height="16" rx="3" fill="currentColor"/><rect x="4" y="2" width="9" height="7" rx="2" fill="currentColor"/><rect x="19" y="2" width="9" height="7" rx="2" fill="currentColor"/></svg>
+        <span>Brick Builder</span>
+      </a>
+      <nav class="nav-links" aria-label="Sections">
+        <a href="#play" data-i18n="nav.play">Play</a>
+        <a href="#builds" data-i18n="nav.gallery">Builds</a>
+        <a href="#dev" data-i18n="nav.dev">Developers</a>
+        <a href="https://github.com/KyoneCode/OGEL-ThreeJs" rel="noopener">GitHub</a>
+      </nav>
+      <div class="lang" role="group" aria-label="Language">
+        <button type="button" data-lang="en">EN</button>
+        <button type="button" data-lang="id">ID</button>
+      </div>
+      <a class="btn btn-primary btn-nav" href="builder.html" data-i18n="nav.build">Start building</a>
     </div>
-    <a class="btn btn-primary btn-small" href="builder.html" data-i18n="nav.build">Start building</a>
   </header>
 
-  <main id="top">
-    <section class="hero">
-      <brick-hero id="hero-house" class="hero-bg" background="transparent" loop hold="4" orbit="5" angle="28" zoom="1.15" duration="9"></brick-hero>
-      <div class="hero-copy">
-        <p class="kicker" data-i18n="hero.kicker">Free for noncommercial use · runs in your browser</p>
-        <h1 data-i18n="hero.title">Build it. Share it. Watch it build itself.</h1>
-        <p class="lead" data-i18n="hero.lead">Snap shiny plastic bricks together in 3D, then turn your build into a short code called a seed.</p>
-        <div class="cta">
-          <a class="btn btn-primary" href="builder.html" data-i18n="hero.cta">Start building</a>
-          <a class="btn btn-ghost" href="#dev" data-i18n="hero.cta2">Put it on my website</a>
+  <main id="main">
+    <!-- 1 · Hero: the product playing itself -->
+    <section class="hero" id="top">
+      <div class="hero-stage" aria-hidden="true">
+        <brick-hero id="hero-house" background="transparent" loop hold="4" orbit="5" angle="28" zoom="1" duration="10"></brick-hero>
+      </div>
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="badge enter d0"><span class="dot" aria-hidden="true"></span><span data-i18n="hero.badge">Free for noncommercial use</span></p>
+          <h1 class="enter d1" data-i18n="hero.title">Build with bricks. Replay it on any website.</h1>
+          <p class="lead enter d2" data-i18n="hero.lead">A 3D brick builder kids can use with one finger, and a one-tag web component that plays any build back as a living hero background.</p>
+          <div class="cta enter d3">
+            <a class="btn btn-primary btn-lg" href="builder.html" data-i18n="hero.cta">Start building</a>
+            <a class="btn btn-ghost btn-lg" href="#dev" data-i18n="hero.cta2">Use it on your site</a>
+          </div>
+          <p class="fact enter d4"><span class="pulse" aria-hidden="true"></span><span id="hero-fact"></span></p>
         </div>
+      </div>
+      <div class="seed-ribbon">
+        <span class="seed-label" data-i18n="hero.seedLabel">The seed for this house</span>
+        <div class="seed-track" aria-hidden="true"><span id="seed-run"></span><span id="seed-run-2"></span></div>
       </div>
     </section>
 
-    <section id="play" class="section play">
-      <div class="wrap">
-        <p class="kicker" data-i18n="play.kicker">For kids (and grown-ups)</p>
-        <h2 data-i18n="play.title">A box of bricks that never runs out</h2>
-        <p class="lead" data-i18n="play.lead">No account, nothing to install.</p>
-        <ol class="steps">
-          <li class="step c-red"><span class="num">1</span><h3 data-i18n="play.s1.t">Pick a brick</h3><p data-i18n="play.s1.d"></p></li>
-          <li class="step c-yellow"><span class="num">2</span><h3 data-i18n="play.s2.t">Drag it on</h3><p data-i18n="play.s2.d"></p></li>
-          <li class="step c-blue"><span class="num">3</span><h3 data-i18n="play.s3.t">Share your seed</h3><p data-i18n="play.s3.d"></p></li>
-        </ol>
-        <p class="note" data-i18n="play.note"></p>
+    <!-- 2 · Kids -->
+    <section class="section play" id="play">
+      <div class="wrap split">
+        <div class="split-text">
+          <p class="kicker" data-i18n="play.kicker">For kids</p>
+          <h2 data-i18n="play.title">A box of bricks that never runs out</h2>
+          <p class="lead" data-i18n="play.lead"></p>
+          <ol class="steps">
+            <li><span class="chip c-red" aria-hidden="true">1</span><div><h3 data-i18n="play.s1.t">Pick a brick</h3><p data-i18n="play.s1.d"></p></div></li>
+            <li><span class="chip c-yellow" aria-hidden="true">2</span><div><h3 data-i18n="play.s2.t">Drag it on</h3><p data-i18n="play.s2.d"></p></div></li>
+            <li><span class="chip c-blue" aria-hidden="true">3</span><div><h3 data-i18n="play.s3.t">Share the seed</h3><p data-i18n="play.s3.d"></p></div></li>
+          </ol>
+          <div class="row">
+            <a class="btn btn-primary btn-lg" href="builder.html" data-i18n="play.cta">Open the builder</a>
+            <span class="note" data-i18n="play.note"></span>
+          </div>
+        </div>
+        <figure class="shot">
+          <div class="shot-bar" aria-hidden="true"><i></i><i></i><i></i><span>builder.html</span></div>
+          <img src="img/builder.webp" width="1600" height="1000" alt="The Brick Builder app: a panel of bricks, plates and colors on the left, a toolbar on top, and a robot built on a green baseplate." loading="lazy" decoding="async" />
+        </figure>
+      </div>
+    </section>
 
-        <h2 class="gallery-title" data-i18n="gallery.title">Try one of these</h2>
-        <p class="lead" data-i18n="gallery.lead"></p>
+    <!-- 3 · Builds -->
+    <section class="section builds" id="builds">
+      <div class="wrap">
+        <div class="head">
+          <div>
+            <p class="kicker" data-i18n="gallery.kicker">Start from a build</p>
+            <h2 data-i18n="gallery.title">Take one apart, make it yours</h2>
+          </div>
+          <p class="lead" data-i18n="gallery.lead"></p>
+        </div>
         <div class="gallery">
-          <article class="card" data-sample="rocket">
-            <brick-hero class="card-hero" quality="low" orbit="12" loop hold="2" duration="4"></brick-hero>
-            <div class="card-foot"><h3 data-i18n="gallery.rocket">Rocket</h3><a class="btn btn-small btn-primary" data-i18n="gallery.open">Build on this</a></div>
-          </article>
-          <article class="card" data-sample="robot">
-            <brick-hero class="card-hero" quality="low" orbit="12" loop hold="2" duration="4"></brick-hero>
-            <div class="card-foot"><h3 data-i18n="gallery.robot">Robot</h3><a class="btn btn-small btn-primary" data-i18n="gallery.open">Build on this</a></div>
-          </article>
-          <article class="card" data-sample="house">
-            <brick-hero class="card-hero" quality="low" orbit="10" loop hold="2" duration="6" zoom="1.5"></brick-hero>
-            <div class="card-foot"><h3 data-i18n="gallery.house">Modern house</h3><a class="btn btn-small btn-primary" data-i18n="gallery.open">Build on this</a></div>
-          </article>
+          <a class="card t-yellow" data-sample="rocket">
+            <img src="img/rocket.webp" width="900" height="833" alt="A white and red rocket with fins on a launch pad, built from bricks." loading="lazy" decoding="async" />
+            <span class="card-foot"><span><b data-i18n="gallery.rocket">Rocket</b><small class="count"></small></span><span class="btn btn-small btn-dark" data-i18n="gallery.open">Build on this</span></span>
+          </a>
+          <a class="card t-blue" data-sample="robot">
+            <img src="img/robot.webp" width="900" height="704" alt="A blue robot with grey arms, yellow eyes and a red antenna, built from bricks." loading="lazy" decoding="async" />
+            <span class="card-foot"><span><b data-i18n="gallery.robot">Robot</b><small class="count"></small></span><span class="btn btn-small btn-dark" data-i18n="gallery.open">Build on this</span></span>
+          </a>
+          <a class="card t-red" data-sample="house">
+            <img src="img/house.webp" width="900" height="564" alt="A modern two-storey house with a garage, a red car, a pool, trees and a street, built from bricks." loading="lazy" decoding="async" />
+            <span class="card-foot"><span><b data-i18n="gallery.house">Modern house</b><small class="count"></small></span><span class="btn btn-small btn-dark" data-i18n="gallery.open">Build on this</span></span>
+          </a>
         </div>
       </div>
     </section>
 
-    <section id="dev" class="section dev">
+    <!-- 4 · Developers -->
+    <section class="section dev" id="dev">
       <div class="wrap">
-        <p class="kicker" data-i18n="dev.kicker">For web developers</p>
-        <h2 data-i18n="dev.title">Your build as a hero background, in one tag</h2>
-        <p class="lead" data-i18n="dev.lead"></p>
-        <p class="dev-license"><span data-i18n="dev.license">Free on any website, commercial ones included, as long as you use the player unmodified.</span> <a href="https://github.com/KyoneCode/OGEL-ThreeJs/blob/main/LICENSE" rel="noopener">LICENSE</a></p>
+        <div class="head">
+          <div>
+            <p class="kicker" data-i18n="dev.kicker">For web developers</p>
+            <h2 data-i18n="dev.title">Your build as a hero background, in one tag</h2>
+          </div>
+          <p class="lead" data-i18n="dev.lead"></p>
+        </div>
 
         <div class="playground">
           <div class="pg-stage">
@@ -103,7 +144,7 @@
             <div class="checks">
               <label><input type="checkbox" name="loop" checked /><span data-i18n="dev.loop">Loop</span></label>
               <label><input type="checkbox" name="baseplate" checked /><span data-i18n="dev.baseplate">Baseplate</span></label>
-              <button type="button" class="btn btn-small btn-ghost" data-act="replay" data-i18n="dev.replay">Replay</button>
+              <button type="button" class="btn btn-small btn-outline" data-act="replay" data-i18n="dev.replay">Replay</button>
             </div>
             <label class="field wide"><span data-i18n="dev.custom">Or paste your own seed</span><textarea name="seed" rows="2" spellcheck="false" placeholder="bb1.…"></textarea></label>
             <p class="pg-msg" role="status"></p>
@@ -121,21 +162,50 @@
           </div>
           <pre><code id="snippet-code"></code></pre>
         </div>
-
-        <ul class="features">
-          <li><h3 data-i18n="dev.f1.t">Light</h3><p data-i18n="dev.f1.d"></p></li>
-          <li><h3 data-i18n="dev.f2.t">Polite</h3><p data-i18n="dev.f2.d"></p></li>
-          <li><h3 data-i18n="dev.f3.t">Safe seeds</h3><p data-i18n="dev.f3.d"></p></li>
-          <li><h3 data-i18n="dev.f4.t">Works anywhere</h3><p data-i18n="dev.f4.d"></p></li>
-        </ul>
+        <p class="dev-license"><span data-i18n="dev.license"></span> <a href="https://github.com/KyoneCode/OGEL-ThreeJs/blob/main/LICENSE" rel="noopener">LICENSE</a></p>
       </div>
     </section>
 
-    <section class="section seed">
-      <div class="wrap narrow">
-        <h2 data-i18n="seed.title">What is a seed?</h2>
-        <p class="lead" data-i18n="seed.lead"></p>
-        <code class="seed-sample" id="seed-sample"></code>
+    <!-- 5 · Why + seed -->
+    <section class="section why">
+      <div class="wrap">
+        <div class="head">
+          <div>
+            <p class="kicker" data-i18n="why.kicker">Built for real pages</p>
+            <h2 data-i18n="why.title">Behaves like a good guest on your site</h2>
+          </div>
+        </div>
+        <ul class="features">
+          <li><span class="chip c-red" aria-hidden="true">kB</span><h3 data-i18n="why.f1.t">Light</h3><p data-i18n="why.f1.d"></p></li>
+          <li><span class="chip c-yellow" aria-hidden="true">↕</span><h3 data-i18n="why.f2.t">Polite</h3><p data-i18n="why.f2.d"></p></li>
+          <li><span class="chip c-blue" aria-hidden="true">✓</span><h3 data-i18n="why.f3.t">Safe seeds</h3><p data-i18n="why.f3.d"></p></li>
+          <li><span class="chip c-green" aria-hidden="true">&lt;/&gt;</span><h3 data-i18n="why.f4.t">Works anywhere</h3><p data-i18n="why.f4.d"></p></li>
+        </ul>
+        <div class="seed-card">
+          <div>
+            <h3 data-i18n="seed.title">What is a seed?</h3>
+            <p data-i18n="seed.lead"></p>
+          </div>
+          <div class="seed-demo">
+            <code id="seed-sample"></code>
+            <dl class="seed-stats">
+              <div><dt data-i18n="seed.plate">Plate</dt><dd id="seed-plate">–</dd></div>
+              <div><dt data-i18n="seed.bricks">Bricks</dt><dd id="seed-bricks">–</dd></div>
+              <div><dt data-i18n="seed.chars">Characters</dt><dd id="seed-chars">–</dd></div>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6 · Closing call -->
+    <section class="closing">
+      <div class="wrap closing-in">
+        <div>
+          <h2 data-i18n="cta.title">Grab a brick.</h2>
+          <p data-i18n="cta.lead">It is already open in your browser. No sign-up.</p>
+        </div>
+        <a class="btn btn-light btn-lg" href="builder.html" data-i18n="nav.build">Start building</a>
       </div>
     </section>
   </main>
@@ -146,7 +216,7 @@
         <a href="builder.html" data-i18n="nav.build">Start building</a>
         <a href="https://github.com/KyoneCode/OGEL-ThreeJs" rel="noopener">GitHub</a>
         <a href="https://www.npmjs.com/package/brick-builder" rel="noopener">npm</a>
-        <a href="https://github.com/KyoneCode/OGEL-ThreeJs/blob/main/LICENSE" rel="noopener" data-i18n="footer.license">License: PolyForm Noncommercial 1.0.0, plus free hero player use on any site</a>
+        <a href="https://github.com/KyoneCode/OGEL-ThreeJs/blob/main/LICENSE" rel="noopener" data-i18n="footer.license">License</a>
         <a href="mailto:tiogamersjuga@gmail.com?subject=Brick%20Builder%20commercial%20license" data-i18n="footer.commercial">Commercial use? Get a license</a>
       </div>
       <p class="foot-note" data-i18n="footer.note"></p>

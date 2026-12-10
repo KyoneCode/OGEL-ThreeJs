@@ -1,3 +1,6 @@
+import '@fontsource-variable/bricolage-grotesque';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/jetbrains-mono';
 import '../player/brick-hero.js';
 import { decodeSeed } from '../core/seed.js';
 import { SAMPLES } from './samples.js';
@@ -5,24 +8,66 @@ import { initialLang, applyLang, t } from './i18n.js';
 
 const CDN = 'https://cdn.jsdelivr.net/npm/brick-builder@0.1/dist/brick-hero.standalone.js';
 const $ = (sel, root = document) => root.querySelector(sel);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const counts = {}; // sample name -> brick count, filled once decoded
 
 /* ---------- language */
 let lang = initialLang();
-const setLang = (next) => {
+function setLang(next) {
   lang = next;
   applyLang(lang);
   for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
+  renderCounts();
+  renderFact();
   renderSnippet();
-};
+}
 for (const b of document.querySelectorAll('[data-lang]')) b.addEventListener('click', () => setLang(b.dataset.lang));
 
-/* ---------- hero + gallery */
-$('#hero-house').setAttribute('seed', SAMPLES.house);
-for (const card of document.querySelectorAll('[data-sample]')) {
-  const seed = SAMPLES[card.dataset.sample];
-  card.querySelector('brick-hero').setAttribute('seed', seed);
-  card.querySelector('a').href = `builder.html#seed=${seed}`;
+/* ---------- nav: solid once the page scrolls */
+const nav = $('.nav');
+const onScroll = () => nav.classList.toggle('scrolled', scrollY > 8);
+addEventListener('scroll', onScroll, { passive: true });
+onScroll();
+
+/* ---------- hero: the house builds itself, with a live brick counter */
+const house = $('#hero-house');
+house.setAttribute('seed', SAMPLES.house);
+if (matchMedia('(max-width: 820px)').matches) house.setAttribute('zoom', '1.35'); // the stage is a strip on phones
+const fact = $('#hero-fact');
+let lastPlaced = -1;
+function renderFact() {
+  const total = house.brickCount || counts.house || 0;
+  const placed = reduced ? total : house.placedCount;
+  fact.textContent = t(lang, 'hero.fact', { placed, total, chars: SAMPLES.house.length.toLocaleString(lang) });
 }
+(function tick() {
+  if (house.placedCount !== lastPlaced) { lastPlaced = house.placedCount; renderFact(); }
+  requestAnimationFrame(tick);
+})();
+
+// The seed itself scrolls past under the hero (two copies so the loop is seamless).
+$('#seed-run').textContent = SAMPLES.house;
+$('#seed-run-2').textContent = SAMPLES.house;
+
+/* ---------- builds gallery */
+for (const card of document.querySelectorAll('[data-sample]')) {
+  card.href = `builder.html#seed=${SAMPLES[card.dataset.sample]}`;
+}
+function renderCounts() {
+  for (const card of document.querySelectorAll('[data-sample]')) {
+    const n = counts[card.dataset.sample];
+    card.querySelector('.count').textContent = n ? t(lang, 'gallery.bricks', { n }) : '';
+  }
+}
+Promise.all(Object.entries(SAMPLES).map(async ([name, seed]) => {
+  const build = await decodeSeed(seed);
+  counts[name] = build.bricks.length;
+  if (name === 'robot') {
+    $('#seed-plate').textContent = `${build.size} × ${build.size}`;
+    $('#seed-bricks').textContent = build.bricks.length;
+    $('#seed-chars').textContent = seed.length;
+  }
+})).then(() => { renderCounts(); renderFact(); });
 $('#seed-sample').textContent = SAMPLES.robot;
 
 /* ---------- playground */
@@ -67,7 +112,7 @@ function renderSnippet() {
 
 function applyToHero() {
   const o = options();
-  // background is read when a hero starts, so changing it means a fresh element.
+  // background is read when a hero starts, so changing it means reconnecting the element.
   if ((hero.getAttribute('background') || 'studio') !== o.background) {
     hero.setAttribute('background', o.background);
     const parent = hero.parentNode, next = hero.nextSibling;
@@ -134,5 +179,17 @@ copyBtn.addEventListener('click', async () => {
   setTimeout(() => { copyBtn.textContent = t(lang, 'dev.copy'); }, 1400);
 });
 
+/* ---------- reveal sections as they arrive (nothing stays hidden with reduced motion or no JS) */
+if (!reduced && 'IntersectionObserver' in window) {
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+  }, { rootMargin: '0px 0px -10% 0px' });
+  for (const el of document.querySelectorAll('.section .head, .split-text, .shot, .card, .playground, .features li, .seed-card')) {
+    el.classList.add('reveal');
+    io.observe(el);
+  }
+}
+
 setLang(lang);
 applyToHero();
+document.documentElement.classList.add('ready');
