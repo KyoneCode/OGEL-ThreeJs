@@ -125,6 +125,16 @@ export class Stage {
     scene.add(sun, sun.target);
     scene.add(new THREE.HemisphereLight(0xffffff, 0xd9d5cc, 0.25));
 
+    // Transparent pages still get a soft contact shadow under the build.
+    if (transparent) {
+      const catcher = new THREE.Mesh(new THREE.CircleGeometry(400, 64), new THREE.ShadowMaterial({ opacity: 0.16 }));
+      catcher.rotation.x = -Math.PI / 2;
+      catcher.position.y = -PLATE_HEIGHT * 0.8;
+      catcher.receiveShadow = true;
+      scene.add(catcher);
+      this.floor = catcher;
+    }
+
     // Infinite white floor that melts into the background.
     if (!transparent) {
       const floor = new THREE.Mesh(
@@ -163,11 +173,28 @@ export class Stage {
     this._ro = new ResizeObserver(this._resize);
     this._ro.observe(container);
     this._resize();
-    renderer.setAnimationLoop((t) => {
+    this._loop = (t) => {
       for (const fn of this._onFrame) fn(t);
       this.controls?.update();
       renderer.render(scene, this.camera);
-    });
+    };
+    this.setActive(true);
+  }
+
+  /** Start / stop rendering (e.g. while scrolled out of view). */
+  setActive(on) {
+    this.active = !!on;
+    this.renderer.setAnimationLoop(this.active ? this._loop : null);
+  }
+
+  /**
+   * Frame the camera on a sphere (center, radius) instead of the whole plate, from a viewing
+   * direction (azimuth / elevation in degrees). Re-fits on resize.
+   */
+  frameSphere(center, radius, { azimuth = 40, elevation = 32, padding = 1.15 } = {}) {
+    this._frame = { center: center.clone(), radius, azimuth, elevation, padding };
+    this._fitted = false;
+    this._resize();
   }
 
   /** Reserve screen space (px) taken by overlay UI so the plate centers in what's left. */
@@ -218,6 +245,32 @@ export class Stage {
     if (left || bottom) this.camera.setViewOffset(w, h, -left / 2, bottom / 2, w, h);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
+    if (this._frame) {
+      // Framed mode refits the distance on every resize (phone rotation, URL bar), keeping the
+      // current viewing direction once the camera has been placed the first time.
+      const { center, radius, azimuth, elevation, padding } = this._frame;
+      const vHalf = THREE.MathUtils.degToRad(this.camera.fov / 2);
+      const hHalf = Math.atan(Math.tan(vHalf) * aspect);
+      const dist = (radius * padding) / Math.sin(Math.min(vHalf, hHalf));
+      const dir = new THREE.Vector3();
+      if (this._fitted) dir.subVectors(this.camera.position, this.target).normalize();
+      else {
+        const az = THREE.MathUtils.degToRad(azimuth), el = THREE.MathUtils.degToRad(elevation);
+        dir.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
+      }
+      this._fitted = true;
+      this.target.copy(center);
+      this.camera.position.copy(center).addScaledVector(dir, dist);
+      this.camera.lookAt(this.target);
+      this.camera.far = Math.max(400, dist * 6);
+      this.camera.updateProjectionMatrix();
+      if (this.controls) {
+        this.controls.target.copy(center);
+        this.controls.minDistance = Math.min(8, dist * 0.4);
+        this.controls.maxDistance = dist * 2;
+      }
+      if (this.scene.fog) { this.scene.fog.near = dist * 1.5; this.scene.fog.far = dist * 4; }
+    }
     if (!this._fitted) {
       this._fitted = true;
       // Fit the plate horizontally as well as vertically.

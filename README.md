@@ -77,11 +77,47 @@ Limits live in `LIMITS` in `src/core/seed.js`.
 
 Run the seed tests with `npm test`.
 
+## Hero player (`<brick-hero>`)
+
+Plays a seed as an animated background: bricks drop in bottom layer first, the camera slowly
+orbits, and with `loop` the build comes apart and starts again. Visitors only watch; the page
+scrolls normally over it. Try it with **Share → Preview as hero**, or open `hero.html`.
+
+```html
+<script type="module" src="/src/player/brick-hero.js"></script>
+
+<brick-hero seed="bb1.…" loop orbit="6" style="position:absolute; inset:0"></brick-hero>
+```
+
+| Attribute | Default | What it does |
+|---|---|---|
+| `seed` | | the build to play (change it to play another) |
+| `duration` | `6` | seconds for the whole build animation |
+| `speed` | | bricks per second (overrides `duration`) |
+| `loop` | off | build, hold, take apart, build again |
+| `hold` | `3` | seconds to show the finished build before looping |
+| `orbit` | `6` | camera orbit in degrees per second, `0` = still |
+| `angle` | `30` | camera height in degrees |
+| `frame` | `build` | `build` zooms to the bricks, `plate` shows the whole baseplate |
+| `background` | `studio` | `studio` (soft white room) or `transparent` (your page shows through) |
+| `baseplate` | shown | `hide` shows only the bricks |
+| `quality` | `auto` | `high`, `medium` or `low` |
+| `interactive` | off | let visitors drag to orbit and zoom |
+| `allow-heavy` | off | play seeds over the warning limits (plates over 1000×1000, over 20,000 bricks) |
+| `paused` | off | start paused |
+
+Events: `ready`, `built`, `error` (`event.detail.message`). Methods: `play()`, `pause()`, `restart()`.
+
+It creates nothing until it scrolls near the screen, stops rendering when off screen or in a
+hidden tab, and shows the finished build with no movement for visitors who prefer reduced motion.
+Heavy seeds are refused (with an `error` event) unless you add `allow-heavy`, since visitors
+can't be asked; impossible seeds are always refused.
+
 ## Code layout
 
 ```
 src/
-  core/        shared by the builder and the future hero player
+  core/        shared by the builder and the hero player
     constants.js   dimensions, brick catalog, color palette (order = seed format, append only)
     geometry.js    brick + stud geometry (cached per size)
     materials.js   glossy ABS plastic material
@@ -92,7 +128,10 @@ src/
     ui.js          build panel, controls bar, settings
     share.js       Share popover (seed, load, JSON)
     style.css
-  main.js
+  player/
+    brick-hero.js  the <brick-hero> web component
+  main.js          builder page (index.html)
+hero.html          hero demo page
 test/
   seed.test.mjs    round-trip and error tests (npm test)
 ```

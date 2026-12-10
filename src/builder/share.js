@@ -17,6 +17,7 @@ export function createSharePanel(root, builder, button) {
       <div class="bb-share-row">
         <button class="bb-btn bb-btn-primary" data-act="copy">Copy seed</button>
         <button class="bb-btn" data-act="export">Export JSON</button>
+        <button class="bb-btn" data-act="hero">Preview as hero</button>
       </div>
     </div>
     <div class="bb-share-sec">
@@ -60,6 +61,14 @@ export function createSharePanel(root, builder, button) {
     }, 120);
   };
   builder.addEventListener('change', () => { if (!panel.hidden) refreshSeed(); });
+
+  /* ---------- hero preview: the hero page reads the seed from the URL hash (never sent to a server) */
+  panel.querySelector('[data-act="hero"]').addEventListener('click', () => {
+    if (!out.value) return;
+    const url = new URL('hero.html', location.href);
+    url.hash = `seed=${out.value}`;
+    window.open(url.href, '_blank', 'noopener');
+  });
 
   /* ---------- messages */
   const say = (text, kind = '') => {

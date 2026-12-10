@@ -147,7 +147,8 @@ label.bb-setting { cursor: pointer; }
   word-break: break-all; -webkit-user-select: text; user-select: text;
 }
 .bb-share textarea:focus { outline: 2px solid var(--bb-accent); outline-offset: -1px; }
-.bb-share-row { display: flex; gap: 6px; margin-top: 8px; }
+.bb-share-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.bb-share-row .bb-btn { white-space: nowrap; }
 .bb-btn {
   flex: 1; height: 32px; padding: 0 12px; border: 1px solid var(--bb-line); border-radius: 9px; background: #fff;
   font: 600 12px/1 inherit; font-family: inherit; color: var(--bb-ink); cursor: pointer;
