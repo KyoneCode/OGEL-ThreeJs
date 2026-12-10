@@ -36,19 +36,37 @@ const MAX_STEP_MS = 260;      // slowest gap between bricks for tiny builds
 
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
 
-const STYLE = `
+const CSS = `
   :host { display: block; position: relative; width: 100%; height: 100%; min-height: 160px; overflow: hidden; contain: content; }
   .stage { position: absolute; inset: 0; }
   :host(:not([interactive])) canvas { pointer-events: none; touch-action: auto !important; }
 `;
+
+// A constructable stylesheet works under a strict Content-Security-Policy (no 'unsafe-inline'
+// needed); a <style> tag is the fallback for browsers without adoptedStyleSheets.
+let sheet = null;
+function applyStyles(root) {
+  if ('adoptedStyleSheets' in Document.prototype && 'replaceSync' in CSSStyleSheet.prototype) {
+    if (!sheet) { sheet = new CSSStyleSheet(); sheet.replaceSync(CSS); }
+    root.adoptedStyleSheets = [sheet];
+  } else {
+    const style = document.createElement('style');
+    style.textContent = CSS;
+    root.append(style);
+  }
+}
 
 export class BrickHero extends HTMLElement {
   static observedAttributes = ['seed', 'orbit', 'angle', 'frame', 'baseplate', 'loop', 'paused'];
 
   constructor() {
     super();
-    this.attachShadow({ mode: 'open' }).innerHTML = `<style>${STYLE}</style><div class="stage" part="stage"></div>`;
-    this._container = this.shadowRoot.querySelector('.stage');
+    const root = this.attachShadow({ mode: 'open' });
+    applyStyles(root);
+    this._container = document.createElement('div');
+    this._container.className = 'stage';
+    this._container.setAttribute('part', 'stage');
+    root.append(this._container);
     this._bricks = [];
     this._elapsed = 0;
     this._playing = true;
@@ -81,7 +99,8 @@ export class BrickHero extends HTMLElement {
     if (!this._stage || oldValue === value) return;
     if (name === 'seed' || name === 'frame' || name === 'baseplate') this._loadSeed();
     else if (name === 'paused') this._playing = value === null;
-    else if (name === 'orbit' || name === 'angle') this._applyCamera();
+    else if (name === 'angle') this._frameCamera();
+    else if (name === 'orbit') this._applyCamera();
   }
 
   /* ------------------------------------------------------------ public API */
@@ -143,7 +162,7 @@ export class BrickHero extends HTMLElement {
     if (stage.size !== build.size) stage.setGridSize(build.size);
     stage.baseplate.visible = this.getAttribute('baseplate') !== 'hide';
     this._makeBricks(build);
-    this._frameCamera(build);
+    this._frameCamera();
     this._elapsed = this._reduced ? Infinity : 0;
     this._phase = 'build';
     this._emittedBuilt = false;
@@ -175,7 +194,9 @@ export class BrickHero extends HTMLElement {
     this._buildMs = (n ? (n - 1) * this._step : 0) + DROP_MS;
   }
 
-  _frameCamera({ size }) {
+  _frameCamera() {
+    if (!this._stage) return;
+    const size = this._stage.size;
     const box = new THREE.Box3();
     if (this.getAttribute('frame') === 'plate' || !this._bricks.length) {
       box.set(new THREE.Vector3(-size / 2, 0, -size / 2), new THREE.Vector3(size / 2, 1, size / 2));
@@ -189,9 +210,8 @@ export class BrickHero extends HTMLElement {
     const sphere = box.getBoundingSphere(new THREE.Sphere());
     this._stage.frameSphere(sphere.center, Math.max(sphere.radius, 3), {
       azimuth: 40,
-      elevation: this._num('angle', 30),
+      elevation: Math.min(85, Math.max(5, this._num('angle', 30))), // stay above the plate, never straight down
     });
-    this._orbitAz = 40;
   }
 
   _applyCamera() {
@@ -222,6 +242,7 @@ export class BrickHero extends HTMLElement {
     const tearMs = Math.min(this._buildMs * 0.5, 2500);
 
     if (this._phase === 'build') {
+      if (this._emittedBuilt && !loop) return; // finished and resting: nothing moves
       this._pose(this._elapsed, false);
       if (this._elapsed >= this._buildMs) {
         if (!this._emittedBuilt) { this._emittedBuilt = true; this.dispatchEvent(new Event('built')); }

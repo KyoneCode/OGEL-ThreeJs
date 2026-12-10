@@ -47,7 +47,8 @@
   ],
   "sideEffects": [
     "./dist/brick-hero.js",
-    "./dist/brick-hero.standalone.js"
+    "./dist/brick-hero.standalone.js",
+    "./src/player/brick-hero.js"
   ],
   "scripts": {
     "dev": "vite",
@@ -58,7 +59,7 @@
     "prepublishOnly": "npm test && npm run build"
   },
   "peerDependencies": {
-    "three": ">=0.170.0"
+    "three": ">=0.187.0"
   },
   "devDependencies": {
     "three": "^0.187.0",

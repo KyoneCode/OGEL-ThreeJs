@@ -303,6 +303,7 @@ export class Stage {
     this.sun.shadow.dispose();
     if (this.floor) { this.floor.geometry.dispose(); this.floor.material.dispose(); }
     this.renderer.dispose();
+    this.renderer.forceContextLoss(); // hand the WebGL context back now (browsers cap live contexts)
     this.renderer.domElement.remove();
   }
 }
