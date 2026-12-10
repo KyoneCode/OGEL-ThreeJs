@@ -212,14 +212,36 @@
 
   <footer class="footer">
     <div class="wrap">
-      <div class="foot-links">
-        <a href="builder.html" data-i18n="nav.build">Start building</a>
-        <a href="https://github.com/KyoneCode/OGEL-ThreeJs" rel="noopener">GitHub</a>
-        <a href="https://www.npmjs.com/package/brick-builder" rel="noopener">npm</a>
-        <a href="https://github.com/KyoneCode/OGEL-ThreeJs/blob/main/LICENSE" rel="noopener" data-i18n="footer.license">License</a>
-        <a href="mailto:tiogamersjuga@gmail.com?subject=Brick%20Builder%20commercial%20license" data-i18n="footer.commercial">Commercial use? Get a license</a>
+      <div class="foot-grid">
+        <div class="foot-brand">
+          <a class="logo logo-light" href="#top" aria-label="Brick Builder home">
+            <svg viewBox="0 0 32 24" width="30" height="22" aria-hidden="true"><rect y="8" width="32" height="16" rx="3" fill="currentColor"/><rect x="4" y="2" width="9" height="7" rx="2" fill="currentColor"/><rect x="19" y="2" width="9" height="7" rx="2" fill="currentColor"/></svg>
+            <span>Brick Builder</span>
+          </a>
+          <p data-i18n="footer.tagline">Build with bricks in 3D, share it as a seed, replay it on any website.</p>
+        </div>
+        <nav class="foot-col" aria-labelledby="f-product">
+          <h3 id="f-product" data-i18n="footer.product">Product</h3>
+          <a href="builder.html" data-i18n="footer.builder">Builder</a>
+          <a href="#builds" data-i18n="nav.gallery">Builds</a>
+          <a href="hero.html" data-i18n="footer.demo">Hero demo</a>
+        </nav>
+        <nav class="foot-col" aria-labelledby="f-dev">
+          <h3 id="f-dev" data-i18n="nav.dev">Developers</h3>
+          <a href="#dev" data-i18n="footer.playground">Playground</a>
+          <a href="https://www.npmjs.com/package/brick-builder" rel="noopener">npm</a>
+          <a href="https://github.com/KyoneCode/OGEL-ThreeJs" rel="noopener">GitHub</a>
+        </nav>
+        <nav class="foot-col" aria-labelledby="f-license">
+          <h3 id="f-license" data-i18n="footer.legal">License</h3>
+          <a href="https://github.com/KyoneCode/OGEL-ThreeJs/blob/main/LICENSE" rel="noopener">PolyForm Noncommercial 1.0.0</a>
+          <a href="mailto:tiogamersjuga@gmail.com?subject=Brick%20Builder%20commercial%20license" data-i18n="footer.commercial">Commercial use? Get a license</a>
+        </nav>
       </div>
-      <p class="foot-note" data-i18n="footer.note"></p>
+      <div class="foot-bottom">
+        <p data-i18n="footer.license">License: PolyForm Noncommercial 1.0.0, plus free hero player use on any site</p>
+        <p data-i18n="footer.note"></p>
+      </div>
     </div>
   </footer>
 

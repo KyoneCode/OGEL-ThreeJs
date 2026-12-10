@@ -47,3 +47,6 @@ ehthumbs.db
 *.local
 tmp/
 temp/
+
+# Local backups
+backups/
