@@ -3,11 +3,11 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PLATE_HEIGHT, STUD_RADIUS, STUD_HEIGHT, GAP } from './constants.js';
 
-let studGeo = null;
+const studGeos = new Map();
 
-/** A single stud with a softly rounded top edge, base at y = 0. */
-export function getStudGeometry() {
-  if (studGeo) return studGeo;
+/** A single stud with a softly rounded top edge, base at y = 0. Fewer segments = cheaper. */
+export function getStudGeometry(segments = 28) {
+  if (studGeos.has(segments)) return studGeos.get(segments);
   const r = STUD_RADIUS, h = STUD_HEIGHT, b = 0.035; // bevel
   // Profile from the bottom edge up and inward so Lathe normals face outward.
   const pts = [new THREE.Vector2(r, 0)];
@@ -16,8 +16,9 @@ export function getStudGeometry() {
     pts.push(new THREE.Vector2(r - b + Math.cos(a) * b, h - b + Math.sin(a) * b));
   }
   pts.push(new THREE.Vector2(0, h));
-  studGeo = new THREE.LatheGeometry(pts, 28);
-  return studGeo;
+  const geo = new THREE.LatheGeometry(pts, segments);
+  studGeos.set(segments, geo);
+  return geo;
 }
 
 const cache = new Map();

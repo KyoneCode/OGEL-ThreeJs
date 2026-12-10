@@ -103,9 +103,19 @@ html, body, #ui { touch-action: manipulation; }
 .bb-settings[hidden] { display: none; }
 .bb-setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px; border-radius: 10px; cursor: default; }
 label.bb-setting { cursor: pointer; }
-.bb-setting + .bb-setting { border-top: 1px solid var(--bb-line); border-radius: 0 0 10px 10px; }
+.bb-setting + .bb-setting { border-top: 1px solid var(--bb-line); border-radius: 0; }
 .bb-setting b { display: block; font-size: 13px; font-weight: 600; }
 .bb-setting small { display: block; margin-top: 2px; font-size: 11px; color: var(--bb-muted); line-height: 1.35; }
+.bb-size { flex: none; display: flex; align-items: center; background: rgba(0,0,0,.05); border-radius: 10px; padding: 3px; }
+.bb-size button { width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; font-size: 16px; color: var(--bb-ink); cursor: pointer; }
+.bb-size button:hover { background: #fff; }
+.bb-size input {
+  width: 52px; height: 28px; border: 0; border-radius: 8px; background: #fff; text-align: center;
+  font: 600 13px/1 inherit; font-family: inherit; color: var(--bb-ink); -moz-appearance: textfield; appearance: textfield;
+  -webkit-user-select: text; user-select: text;
+}
+.bb-size input::-webkit-inner-spin-button, .bb-size input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.bb-size-note.warn { color: #b45309; }
 .bb-switch {
   appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 38px; height: 22px; margin: 0;
   border-radius: 999px; background: rgba(0,0,0,.18); cursor: pointer; transition: background .2s;

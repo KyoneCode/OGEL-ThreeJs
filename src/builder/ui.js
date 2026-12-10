@@ -58,6 +58,14 @@ export function createUI(root, builder) {
           <button data-mode="beta" role="radio">Beta</button>
         </div>
       </div>
+      <div class="bb-setting bb-size-row">
+        <div><b>Baseplate size</b><small class="bb-size-note">Studs per side. Default 20.</small></div>
+        <div class="bb-size">
+          <button data-size-step="-4" aria-label="Smaller">−</button>
+          <input type="number" inputmode="numeric" min="4" step="1" value="20" aria-label="Baseplate size in studs" />
+          <button data-size-step="4" aria-label="Bigger">+</button>
+        </div>
+      </div>
       <label class="bb-setting">
         <div><b>Selection outline</b><small>Blue box around a selected brick and its stack</small></div>
         <input type="checkbox" class="bb-switch" data-setting="outline" />
@@ -179,12 +187,37 @@ export function createUI(root, builder) {
     settings.hidden = !open;
     gear.classList.toggle('on', open);
     gear.setAttribute('aria-expanded', String(open));
-    if (open) placeSettings();
+    if (open) { sizeInput.value = builder.size; showSizeNote(); placeSettings(); }
   }
   settings.addEventListener('click', (e) => {
     const mode = e.target.closest('[data-mode]')?.dataset.mode;
     if (mode) builder.setControlMode(mode);
   });
+  // Baseplate size: no upper limit (huge plates are the builder's own call), never smaller than the build.
+  const sizeInput = settings.querySelector('.bb-size input');
+  const sizeNote = settings.querySelector('.bb-size-note');
+  const showSizeNote = (msg) => {
+    const min = builder.minGridSize();
+    sizeNote.textContent = msg ?? (builder.size > 64
+      ? `${builder.size}×${builder.size}. Big plates can get slow, especially on phones.`
+      : `Studs per side. Default 20${min > 4 ? `, your build needs at least ${min}` : ''}.`);
+    sizeNote.classList.toggle('warn', !!msg || builder.size > 64);
+  };
+  const applySize = (n) => {
+    n = Math.floor(Number(n));
+    const min = builder.minGridSize();
+    if (!Number.isFinite(n)) n = builder.size;
+    const tooSmall = n < min;
+    builder.setGridSize(tooSmall ? min : n);
+    sizeInput.value = builder.size;
+    showSizeNote(tooSmall ? `Your build needs at least ${min}×${min}, so it's set to ${min}.` : undefined);
+  };
+  sizeInput.addEventListener('change', () => applySize(sizeInput.value));
+  sizeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); applySize(sizeInput.value); } });
+  settings.querySelectorAll('[data-size-step]').forEach((b) => b.addEventListener('click', () => {
+    applySize(builder.size + Number(b.dataset.sizeStep));
+  }));
+  builder.addEventListener('change', () => { if (!settings.hidden) showSizeNote(); });
   settings.querySelector('[data-setting="outline"]').addEventListener('change', (e) => builder.setOutline(e.target.checked));
   document.addEventListener('pointerdown', (e) => {
     if (!settings.hidden && !settings.contains(e.target) && !gear.contains(e.target)) toggleSettings(false);

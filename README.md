@@ -16,7 +16,7 @@ Then open the URL Vite prints (usually http://localhost:5173).
 
 ## Controls
 
-The **Build** panel (left, or bottom on phones) holds bricks, plates and colors. The **Controls** bar (top) holds Settings, camera mode and the editing tools. **Settings** (gear) holds the control mode (Alpha / Beta) and the selection outline switch. Your choices are remembered.
+The **Build** panel (left, or bottom on phones) holds bricks, plates and colors. The **Controls** bar (top) holds Settings, camera mode and the editing tools. **Settings** (gear) holds the control mode (Alpha / Beta), the **baseplate size** (default 20×20, no upper limit; it can't shrink below what your build needs, and big plates can get slow) and the selection outline switch. Your choices are remembered.
 
 ### Control modes
 

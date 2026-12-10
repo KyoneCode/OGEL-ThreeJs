@@ -3,10 +3,10 @@ import { GRID_SIZE, PLATE_HEIGHT, MAX_LEVEL, BRICK_TYPES, COLORS, footprint } fr
 import { getBrickGeometry } from '../core/geometry.js';
 import { getColorMaterial } from '../core/materials.js';
 
-const HALF = GRID_SIZE / 2;
 const CLICK_SLOP = 6;                      // px a pointer may move and still count as a tap
 const STORAGE_KEY = 'brick-builder:autosave';
 const PREFS_KEY = 'brick-builder:prefs';
+const MIN_SIZE = 4;                        // smallest baseplate allowed
 const FLOAT_HEIGHT = 0.45;                 // how high a selected brick hovers (world units)
 const HOLD_MS = 450;                       // press and hold this long on a brick to select it
 
@@ -40,7 +40,7 @@ function rotateItems(items) {
 /**
  * The editor: owns the list of placed bricks and all pointer/keyboard interaction.
  * A brick is plain data: { t: typeIndex, c: colorIndex, x, z, y, r }
- *   x, z = grid cell of its min corner (0..GRID_SIZE-1), y = level in plate units, r = quarter turns.
+ *   x, z = grid cell of its min corner (0..size-1), y = level in plate units, r = quarter turns.
  * The array order is the build order (used later by the hero animation).
  *
  * Moving and previewing work on "items": the first item is the root (the brick that was grabbed),
@@ -51,6 +51,7 @@ export class Builder extends EventTarget {
     super();
     this.stage = stage;
     this.bricks = [];
+    this.size = stage.size ?? GRID_SIZE;      // baseplate is size x size studs
     this.selected = { t: 4, c: 4, r: 0 };   // palette selection: 2x4 red
     this.tool = 'build';                     // 'build' | 'delete'
     this.controlMode = 'alpha';
@@ -205,6 +206,52 @@ export class Builder extends EventTarget {
     }
   }
 
+  get half() { return this.size / 2; }
+
+  /** Smallest plate the current build fits on. */
+  minGridSize() {
+    if (!this.bricks.length) return MIN_SIZE;
+    const { w, d } = this._bounds();
+    return Math.max(MIN_SIZE, w, d);
+  }
+
+  _bounds() {
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const b of this.bricks) {
+      const f = footprint(BRICK_TYPES[b.t], b.r);
+      x0 = Math.min(x0, b.x); z0 = Math.min(z0, b.z);
+      x1 = Math.max(x1, b.x + f.w); z1 = Math.max(z1, b.z + f.d);
+    }
+    return { x0, z0, w: x1 - x0, d: z1 - z0 };
+  }
+
+  /**
+   * Resize the baseplate. The build keeps its place relative to the plate's center, and is nudged
+   * inward if it would hang off a smaller plate. Refuses (returns false) if the build can't fit.
+   */
+  setGridSize(size) {
+    size = Math.floor(size);
+    if (!(size >= this.minGridSize()) || size === this.size) return false;
+    this.unpick(false);
+    if (this.drag) this._cancel();
+    const shift = Math.floor((size - this.size) / 2);
+    let dx = shift, dz = shift;
+    if (this.bricks.length) {
+      const b = this._bounds();
+      dx = Math.min(Math.max(shift, -b.x0), size - (b.x0 + b.w));
+      dz = Math.min(Math.max(shift, -b.z0), size - (b.z0 + b.d));
+    }
+    const moved = this.getBricks().map((b) => ({ ...b, x: b.x + dx, z: b.z + dz }));
+    this.size = size;
+    this.stage.setGridSize(size);
+    // Size changes aren't undoable, so clear history that refers to the old grid.
+    this.history = [];
+    this.future = [];
+    this.setBricks(moved, { record: false });
+    this._emit('select');
+    return true;
+  }
+
   /* ------------------------------------------------------------ placement logic */
 
   _overlaps(a, b) {
@@ -256,9 +303,9 @@ export class Builder extends EventTarget {
       minX = Math.min(minX, it.dx); maxX = Math.max(maxX, it.dx + f.w);
       minZ = Math.min(minZ, it.dz); maxZ = Math.max(maxZ, it.dz + f.d);
     }
-    if (maxX - minX > GRID_SIZE || maxZ - minZ > GRID_SIZE) return { valid: false };
-    const x = THREE.MathUtils.clamp(Math.round(px + HALF - rootF.w / 2), -minX, GRID_SIZE - maxX);
-    const z = THREE.MathUtils.clamp(Math.round(pz + HALF - rootF.d / 2), -minZ, GRID_SIZE - maxZ);
+    if (maxX - minX > this.size || maxZ - minZ > this.size) return { valid: false };
+    const x = THREE.MathUtils.clamp(Math.round(px + this.half - rootF.w / 2), -minX, this.size - maxX);
+    const z = THREE.MathUtils.clamp(Math.round(pz + this.half - rootF.d / 2), -minZ, this.size - maxZ);
     let y = 0, top = 0;
     for (const it of items) {
       const f = footprint(BRICK_TYPES[it.t], it.r);
@@ -281,7 +328,7 @@ export class Builder extends EventTarget {
     const mesh = new THREE.Mesh(getBrickGeometry(f.w, f.d, type.h), getColorMaterial(b.c));
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    mesh.position.set(b.x - HALF, b.y * PLATE_HEIGHT, b.z - HALF);
+    mesh.position.set(b.x - this.half, b.y * PLATE_HEIGHT, b.z - this.half);
     mesh.userData.brick = b;
     return mesh;
   }
@@ -400,7 +447,7 @@ export class Builder extends EventTarget {
     const root = this.picked;
     const items = rotateItems(this._itemsFor(group));
     const before = footprint(BRICK_TYPES[root.t], root.r);
-    const cx = root.x + before.w / 2 - HALF, cz = root.z + before.d / 2 - HALF;
+    const cx = root.x + before.w / 2 - this.half, cz = root.z + before.d / 2 - this.half;
     const pl = this.placementAt(items, cx, cz, new Set(group));
     if (!pl.valid) return;
     this._record();
@@ -408,8 +455,8 @@ export class Builder extends EventTarget {
       const b = it.original;
       Object.assign(b, { r: it.r, x: pl.x + it.dx, z: pl.z + it.dz, y: pl.y + it.dy });
       this._rebuildMesh(b);
-      b.mesh.position.x = b.x - HALF;
-      b.mesh.position.z = b.z - HALF;
+      b.mesh.position.x = b.x - this.half;
+      b.mesh.position.z = b.z - this.half;
     }
     this._changed();
   }
@@ -445,7 +492,7 @@ export class Builder extends EventTarget {
     }
     const p = new THREE.Vector3();
     if (!this.raycaster.ray.intersectPlane(this.groundPlane, p)) return null;
-    if (Math.abs(p.x) > HALF + 3 || Math.abs(p.z) > HALF + 3) return null;
+    if (Math.abs(p.x) > this.half + 3 || Math.abs(p.z) > this.half + 3) return null;
     return { x: p.x, z: p.z };
   }
 
@@ -498,7 +545,7 @@ export class Builder extends EventTarget {
     const pl = this.placementAt(items, aim.x, aim.z);
     this.ghostPlacement = pl.valid ? pl : null;
     this.ghost.visible = pl.valid;
-    if (pl.valid) this.ghost.position.set(pl.x - HALF, pl.y * PLATE_HEIGHT + 0.004, pl.z - HALF);
+    if (pl.valid) this.ghost.position.set(pl.x - this.half, pl.y * PLATE_HEIGHT + 0.004, pl.z - this.half);
   }
 
   _updateHover(clientX, clientY) {
@@ -751,14 +798,21 @@ export class Builder extends EventTarget {
   }
 
   _changed() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.getBricks())); } catch { /* private mode */ }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ size: this.size, bricks: this.getBricks() })); } catch { /* private mode */ }
     this._emit('change');
   }
 
   _load() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-      if (Array.isArray(saved)) for (const b of saved) this._addBrick(b, false);
+      // Older saves were a plain array of bricks on a 20x20 plate.
+      const bricks = Array.isArray(saved) ? saved : saved.bricks;
+      const size = Array.isArray(saved) ? GRID_SIZE : saved.size;
+      if (Number.isInteger(size) && size >= MIN_SIZE && size !== this.size) {
+        this.size = size;
+        this.stage.setGridSize(size);
+      }
+      if (Array.isArray(bricks)) for (const b of bricks) this._addBrick(b, false);
     } catch { /* ignore broken saves */ }
   }
 

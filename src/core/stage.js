@@ -41,7 +41,7 @@ function makeEnvironment(renderer) {
   return tex;
 }
 
-function makeBaseplate(quality) {
+function makeBaseplate(size, quality) {
   const group = new THREE.Group();
   group.name = 'baseplate';
   const mat = makePlasticMaterial(BASEPLATE_COLOR);
@@ -49,26 +49,29 @@ function makeBaseplate(quality) {
   mat.clearcoat = 0.5;
 
   const thickness = PLATE_HEIGHT * 0.8;
-  const body = new THREE.Mesh(new RoundedBoxGeometry(GRID_SIZE, thickness, GRID_SIZE, 3, 0.05), mat);
+  const body = new THREE.Mesh(new RoundedBoxGeometry(size, thickness, size, 3, 0.05), mat);
   body.position.y = -thickness / 2;
   body.receiveShadow = true;
   body.castShadow = quality !== 'low';
   group.add(body);
 
-  const count = GRID_SIZE * GRID_SIZE;
-  const studs = new THREE.InstancedMesh(getStudGeometry(), mat, count);
+  // Studs are one instanced mesh; big plates get simpler studs to keep the triangle count sane.
+  const segments = size <= 48 ? 28 : size <= 128 ? 14 : 8;
+  const studs = new THREE.InstancedMesh(getStudGeometry(segments), mat, size * size);
   const m = new THREE.Matrix4();
   let i = 0;
-  for (let x = 0; x < GRID_SIZE; x++) {
-    for (let z = 0; z < GRID_SIZE; z++) {
-      m.makeTranslation(x + 0.5 - GRID_SIZE / 2, -0.002, z + 0.5 - GRID_SIZE / 2);
+  for (let x = 0; x < size; x++) {
+    for (let z = 0; z < size; z++) {
+      m.makeTranslation(x + 0.5 - size / 2, -0.002, z + 0.5 - size / 2);
       studs.setMatrixAt(i++, m);
     }
   }
-  studs.castShadow = quality !== 'low';
+  studs.castShadow = quality !== 'low' && size <= 64;
   studs.receiveShadow = true;
   group.add(studs);
-  group.userData.pickables = [body, studs];
+  // Only the flat body is ray-tested: testing thousands of stud instances on every pointer move is slow.
+  group.userData.pickables = [body];
+  group.userData.size = size;
   return group;
 }
 
@@ -77,7 +80,7 @@ function makeBaseplate(quality) {
  * builder and (later) the hero player.
  */
 export class Stage {
-  constructor(container, { quality = 'auto', transparent = false, controls = true } = {}) {
+  constructor(container, { quality = 'auto', transparent = false, controls = true, size = GRID_SIZE } = {}) {
     this.container = container;
     if (quality === 'auto') {
       const small = Math.min(window.innerWidth, window.innerHeight) < 700;
@@ -112,10 +115,7 @@ export class Stage {
     sun.castShadow = renderer.shadowMap.enabled;
     const s = sun.shadow;
     s.mapSize.setScalar(quality === 'high' ? 2048 : 1024);
-    s.camera.left = s.camera.bottom = -15;
-    s.camera.right = s.camera.top = 15;
-    s.camera.near = 5;
-    s.camera.far = 60;
+    this.sun = sun;
     s.radius = quality === 'high' ? 7 : 4;
     s.blurSamples = 16;
     s.bias = -0.0005;
@@ -133,10 +133,9 @@ export class Stage {
       floor.position.y = -PLATE_HEIGHT * 0.8;
       floor.receiveShadow = true;
       scene.add(floor);
+      this.floor = floor;
     }
 
-    this.baseplate = makeBaseplate(quality);
-    scene.add(this.baseplate);
 
     this.camera = new THREE.PerspectiveCamera(35, 1, 0.1, 400);
     this.camera.position.set(24, 22, 28);
@@ -155,6 +154,8 @@ export class Stage {
       this.controls = c;
     }
 
+    this.setGridSize(size);
+
     this._onFrame = new Set();
     this._resize = this._resize.bind(this);
     this._ro = new ResizeObserver(this._resize);
@@ -171,6 +172,29 @@ export class Stage {
   setInsets({ left = 0, bottom = 0 } = {}) {
     this.insets = { left, bottom };
     this._resize();
+  }
+
+  /** Rebuild the baseplate as size x size studs and refit camera, shadows and fog to it. */
+  setGridSize(size) {
+    if (this.baseplate) {
+      this.scene.remove(this.baseplate);
+      this.baseplate.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); } });
+    }
+    this.size = size;
+    this.baseplate = makeBaseplate(size, this.quality);
+    this.scene.add(this.baseplate);
+    // Shadow camera covers the plate (sharpness drops on huge plates: the map size is fixed).
+    const sc = this.sun.shadow.camera;
+    const half = size / 2 + 6;
+    sc.left = sc.bottom = -half;
+    sc.right = sc.top = half;
+    sc.near = 1;
+    sc.far = 60 + size;
+    this.sun.position.set(-6, 30 + size * 0.25, -8);
+    sc.updateProjectionMatrix();
+    if (this.floor) this.floor.scale.setScalar(Math.max(1, size / 100));
+    this._fitted = false;
+    this._resize?.();
   }
 
   onFrame(fn) { this._onFrame.add(fn); return () => this._onFrame.delete(fn); }
@@ -192,11 +216,12 @@ export class Stage {
       // Fit the plate horizontally as well as vertically.
       const vHalf = THREE.MathUtils.degToRad(this.camera.fov / 2);
       const hHalf = Math.atan(Math.tan(vHalf) * aspect);
-      const dist = THREE.MathUtils.clamp(15.5 / Math.tan(hHalf), 38, 120);
+      const k = (this.size || GRID_SIZE) / GRID_SIZE; // everything scales with the plate
+      const dist = THREE.MathUtils.clamp(15.5 / Math.tan(hHalf), 38, 120) * k;
       const dir = new THREE.Vector3(0.55, 0.62, 0.65).normalize();
       this.camera.position.copy(this.target).addScaledVector(dir, dist);
       this.camera.lookAt(this.target);
-      if (this.controls) this.controls.maxDistance = dist * 1.6;
+      if (this.controls) { this.controls.maxDistance = dist * 1.6; this.camera.far = Math.max(400, dist * 6); this.camera.updateProjectionMatrix(); }
       if (this.scene.fog) { this.scene.fog.near = dist * 1.4; this.scene.fog.far = dist * 3.5; }
     }
   }
