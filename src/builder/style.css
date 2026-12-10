@@ -131,6 +131,34 @@ label.bb-setting { cursor: pointer; }
 .bb-switch:checked::after { transform: translateX(16px); }
 .bb-switch:focus-visible { outline: 2px solid var(--bb-accent); outline-offset: 2px; }
 
+/* Share popover */
+.bb-share { width: 340px; padding: 4px; }
+.bb-share-sec { padding: 10px; }
+.bb-share-sec + .bb-share-sec { border-top: 1px solid var(--bb-line); }
+.bb-share-head { margin-bottom: 8px; }
+.bb-share-head b { display: block; font-size: 13px; font-weight: 600; }
+.bb-share-head small { display: block; margin-top: 2px; font-size: 11px; color: var(--bb-muted); }
+.bb-share textarea {
+  display: block; width: 100%; resize: vertical; padding: 8px 10px; border: 1px solid var(--bb-line); border-radius: 10px;
+  background: rgba(255,255,255,.8); font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--bb-ink);
+  word-break: break-all; -webkit-user-select: text; user-select: text;
+}
+.bb-share textarea:focus { outline: 2px solid var(--bb-accent); outline-offset: -1px; }
+.bb-share-row { display: flex; gap: 6px; margin-top: 8px; }
+.bb-btn {
+  flex: 1; height: 32px; padding: 0 12px; border: 1px solid var(--bb-line); border-radius: 9px; background: #fff;
+  font: 600 12px/1 inherit; font-family: inherit; color: var(--bb-ink); cursor: pointer;
+}
+.bb-btn:hover { background: #f4f4f2; }
+.bb-btn-primary { background: var(--bb-accent); border-color: transparent; color: #fff; }
+.bb-btn-primary:hover { background: #0856d6; }
+.bb-btn-danger, .bb-btn-danger:hover { background: var(--bb-danger); border-color: transparent; color: #fff; }
+.bb-share-msg { display: block; min-height: 0; margin-top: 6px; font-size: 11px; color: var(--bb-muted); }
+.bb-share-msg:empty { display: none; }
+.bb-share-msg.error { color: var(--bb-danger); }
+.bb-share-msg.warn { color: #b45309; }
+.bb-share-msg.ok { color: #15803d; }
+
 /* Drag sprite that follows the pointer */
 .bb-drag-sprite {
   position: fixed; left: 0; top: 0; z-index: 50; pointer-events: none !important;

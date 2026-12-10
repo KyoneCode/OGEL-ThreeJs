@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GRID_SIZE, PLATE_HEIGHT, MAX_LEVEL, BRICK_TYPES, COLORS, footprint } from '../core/constants.js';
 import { getBrickGeometry } from '../core/geometry.js';
 import { getColorMaterial } from '../core/materials.js';
+import { normalizeBuild } from '../core/seed.js';
 
 const CLICK_SLOP = 6;                      // px a pointer may move and still count as a tap
 const STORAGE_KEY = 'brick-builder:autosave';
@@ -104,6 +105,31 @@ export class Builder extends EventTarget {
   /* ------------------------------------------------------------ data API */
 
   getBricks() { return this.bricks.map(({ t, c, x, z, y, r }) => ({ t, c, x, z, y, r })); }
+
+  /** The whole build as plain data: { size, bricks } (what seeds and JSON files hold). */
+  getBuild() { return { size: this.size, bricks: this.getBricks() }; }
+
+  /**
+   * Replace the build with one from a seed or JSON file. Undoable when the plate size is the same;
+   * a different plate size resets history (old steps refer to the old grid).
+   */
+  loadBuild(build) {
+    const { size, bricks } = normalizeBuild(build);
+    this.unpick(false);
+    if (this.drag) this._cancel();
+    if (size !== this.size) {
+      for (const b of this.bricks) this.group.remove(b.mesh);
+      this.bricks = [];
+      this.size = size;
+      this.stage.setGridSize(size);
+      this.history = [];
+      this.future = [];
+      this.setBricks(bricks, { record: false });
+    } else {
+      this.setBricks(bricks);
+    }
+    this._emit('select');
+  }
 
   setBricks(list, { record = true } = {}) {
     if (record) this._record();

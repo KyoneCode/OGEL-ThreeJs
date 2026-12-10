@@ -1,4 +1,5 @@
 import { BRICK_TYPES, COLORS, footprint } from '../core/constants.js';
+import { createSharePanel } from './share.js';
 
 const ICONS = {
   rotate: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>',
@@ -6,6 +7,7 @@ const ICONS = {
   undo: '<svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
   redo: '<svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg>',
   gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  share: '<svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>',
   camera: '<svg viewBox="0 0 24 24"><path d="M3 8h3l2-3h8l2 3h3v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   clear: '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg>',
 };
@@ -47,6 +49,8 @@ export function createUI(root, builder) {
       <button data-act="undo" title="Undo (Ctrl+Z)">${ICONS.undo}<span>Undo</span></button>
       <button data-act="redo" title="Redo (Ctrl+Shift+Z)">${ICONS.redo}<span>Redo</span></button>
       <button data-act="clear" title="Remove all bricks">${ICONS.clear}<span>Clear</span></button>
+      <span class="bb-sep"></span>
+      <button data-act="share" title="Share: seed, load, JSON" aria-haspopup="true" aria-expanded="false">${ICONS.share}<span>Share</span></button>
       <span class="bb-sep"></span>
       <span class="bb-count">0 bricks</span>
     </nav>
@@ -173,6 +177,8 @@ export function createUI(root, builder) {
     if (act === 'redo') builder.redo();
     if (act === 'clear') builder.clear();
   });
+
+  createSharePanel(root, builder, root.querySelector('[data-act="share"]'));
 
   // Settings popover: lives outside the (scrollable) toolbar so it isn't clipped.
   const settings = root.querySelector('.bb-settings');

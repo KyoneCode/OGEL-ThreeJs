@@ -3,7 +3,7 @@
 Build with shiny plastic bricks on a 20×20 stud baseplate in three.js. Later steps
 turn any build into a **seed** string that a website can drop in as an animated hero background.
 
-> Status: step 1 of 4 (builder scene). Seeds, the hero player and the npm package come next.
+> Status: step 2 of 4 (builder + seeds). The hero player and the npm package come next.
 
 ## Run it
 
@@ -42,6 +42,31 @@ Turn on **Camera** (or press C) and every drag only moves the camera, so you can
 
 Your build is autosaved in the browser.
 
+## Seeds
+
+Open **Share** in the Controls bar to get the seed for your build. It updates live as you build. You can also:
+
+- **Copy seed**: copy it to the clipboard.
+- **Load**: paste a seed (or JSON) to load a build. If it would replace bricks, it asks first.
+- **Export JSON / Open file**: save or open a readable `.json` version.
+
+A seed looks like `bb1.ABQEEAQICAAMCAgJAwAGCQoGJQACAgA`. It holds the plate size and every brick's type, color, position, rotation and build order. A 96-brick house on a 20×20 plate is about 240 characters, and it fits in an HTML attribute or a URL.
+
+How it's packed (`src/core/seed.js`):
+
+- `bb1.` prefix = format version 1. A future format gets a new prefix, so old seeds keep working.
+- Every number is a variable-length integer: 1 byte up to 127, then 2 or 3 bytes. There's no upper limit on plate size or positions.
+- The data is compressed (deflate) when that makes it shorter, then base64url-encoded, so it's safe in URLs and attributes.
+- Brick types and colors are stored as indexes into append-only catalogs in `constants.js`. Only ever add to the end of those lists.
+
+```js
+import { encodeSeed, decodeSeed } from './src/core/seed.js';
+const seed = await encodeSeed({ size: 20, bricks: [{ t: 4, c: 4, x: 8, z: 8, y: 0, r: 0 }] });
+const build = await decodeSeed(seed); // { size, bricks }
+```
+
+Run the seed tests with `npm test`.
+
 ## Code layout
 
 ```
@@ -51,11 +76,15 @@ src/
     geometry.js    brick + stud geometry (cached per size)
     materials.js   glossy ABS plastic material
     stage.js       renderer, soft white studio, overhead softbox lighting, baseplate, camera
+    seed.js        seed + JSON encode/decode and validation
   builder/
     builder.js     placement, stacking, drag/move/delete, undo, autosave
-    ui.js          palette panel
+    ui.js          build panel, controls bar, settings
+    share.js       Share popover (seed, load, JSON)
     style.css
   main.js
+test/
+  seed.test.mjs    round-trip and error tests (npm test)
 ```
 
 ## License
