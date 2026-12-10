@@ -64,10 +64,13 @@ html, body, #ui { touch-action: manipulation; }
   flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 52px; padding: 6px 6px; border: 0; border-radius: 10px;
   background: transparent; color: var(--bb-ink); font-size: 10px; cursor: pointer;
 }
-.bb-toolbar > button:hover:not(:disabled) { background: rgba(0,0,0,.05); }
+.bb-toolbar > button:hover:not(:disabled):not(.active):not(.on) { background: rgba(0,0,0,.05); }
 .bb-toolbar > button:disabled { opacity: .35; cursor: default; }
+/* Toggled buttons keep their color on hover (just a touch darker) */
 .bb-toolbar > button.active { background: var(--bb-danger); color: #fff; }
+.bb-toolbar > button.active:hover { background: #c92e22; }
 .bb-toolbar > button.on { background: var(--bb-ink); color: #fff; }
+.bb-toolbar > button.on:hover { background: #000; }
 .bb-has-pick .bb-toolbar [data-act="rotate"], .bb-has-pick .bb-toolbar [data-act="delete"] { color: var(--bb-accent); }
 .bb-sep { flex: none; width: 1px; height: 28px; background: var(--bb-line); margin: 0 4px; }
 .bb-seg { flex: none; display: flex; padding: 3px; background: rgba(0,0,0,.05); border-radius: 10px; }
