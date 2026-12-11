@@ -3,6 +3,7 @@ import { GRID_SIZE, PLATE_HEIGHT, MAX_LEVEL, BRICK_TYPES, COLORS, footprint } fr
 import { getBrickGeometry } from '../core/geometry.js';
 import { getColorMaterial } from '../core/materials.js';
 import { normalizeBuild, LIMITS } from '../core/seed.js';
+import { sound } from './sound.js';
 
 const CLICK_SLOP = 6;                      // px a pointer may move and still count as a tap
 const STORAGE_KEY = 'brick-builder:autosave';
@@ -433,6 +434,7 @@ export class Builder extends EventTarget {
     }
     // Mirror its look in the palette so color swatches show what it is.
     Object.assign(this.selected, { t: b.t, c: b.c });
+    sound.play('select');
     this._emit('select');
   }
 
@@ -446,7 +448,7 @@ export class Builder extends EventTarget {
     }
     this.picked = null;
     this.pickedGroup = [];
-    if (emit) this._emit('select');
+    if (emit) { sound.play('deselect'); this._emit('select'); }
   }
 
   _applyPickVisuals(b, isRoot) {

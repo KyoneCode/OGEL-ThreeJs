@@ -174,6 +174,7 @@ src/
     builder.js     placement, stacking, drag/move/delete, undo, autosave
     ui.js          build panel, controls bar, settings
     share.js       Share popover (seed, load, JSON)
+    sound.js       brick snap sounds on select / deselect (Web Audio, random clip)
     style.css
   player/
     brick-hero.js  the <brick-hero> web component
@@ -181,6 +182,7 @@ src/
   main.js          builder page (builder.html)
 index.html         landing page
 builder.html       the builder
+public/audio/      snap sound clips (see Credits)
 hero.html          hero demo page
 scripts/           sample builds as code (house, rocket, robot); node scripts/samples.mjs
 types/             TypeScript types for the package
@@ -198,6 +200,12 @@ test/
 
 `npm pack --dry-run` shows exactly what goes into the package (`dist/`, `types/`, README,
 LICENSE).
+
+## Credits
+
+Brick snap sound effects by **rioforce** on freesound.org, from the
+[LEGO sounds pack](https://freesound.org/people/rioforce/packs/14369/), released under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Credit isn't required, but thank you!
 
 ## License
 
