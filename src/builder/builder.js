@@ -783,6 +783,7 @@ export class Builder extends EventTarget {
   _place(src, pl) {
     this._record();
     this._addBrick({ t: src.t, c: src.c, r: src.r, x: pl.x, z: pl.z, y: pl.y });
+    sound.play('place');
     this._changed();
   }
 

@@ -174,7 +174,7 @@ src/
     builder.js     placement, stacking, drag/move/delete, undo, autosave
     ui.js          build panel, controls bar, settings
     share.js       Share popover (seed, load, JSON)
-    sound.js       brick snap sounds on select / deselect (Web Audio, random clip)
+    sound.js       brick snap sounds on select / deselect / place (Web Audio, random clip)
     style.css
   player/
     brick-hero.js  the <brick-hero> web component

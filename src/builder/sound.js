@@ -7,9 +7,11 @@ const BASE = `${import.meta.env.BASE_URL}audio/`;
 const SETS = {
   select: ['click-5.wav', 'click-8.wav', 'click-9.wav'],
   deselect: ['double-click-1.wav', 'double-click-2.wav', 'double-click-3.wav', 'double-click-4.wav'],
+  place: ['double-click-1.wav', 'double-click-2.wav', 'double-click-3.wav', 'double-click-4.wav', 'click-5.wav'],
 };
 const VOLUME = 0.6;
 
+// (Clips shared by two sets are fetched twice; they are a few KB each and the browser caches them.)
 let ctx = null;
 let gain = null;
 const buffers = {};   // set name -> AudioBuffer[] (filled as clips decode)
@@ -45,7 +47,7 @@ for (const type of ['pointerdown', 'keydown', 'touchend']) {
 export const sound = {
   muted: false,
 
-  /** Play a random clip from a set ('select' or 'deselect'). Silent until audio is unlocked. */
+  /** Play a random clip from a set ('select', 'deselect' or 'place'). Silent until audio is unlocked. */
   play(name) {
     if (this.muted || !ctx || ctx.state !== 'running') return;
     const list = buffers[name];
