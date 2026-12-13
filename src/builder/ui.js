@@ -1,4 +1,4 @@
-import { BRICK_TYPES, COLORS, footprint } from '../core/constants.js';
+import { BRICK_TYPES, COLORS, KIND_NAMES, footprint, hasStuds, rampProfile, turnRect } from '../core/constants.js';
 import { createSharePanel } from './share.js';
 import { LIMITS } from '../core/seed.js';
 
@@ -13,20 +13,54 @@ const ICONS = {
   clear: '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg>',
 };
 
-/** Top-down SVG of a brick: w x d studs in the given color. */
-function brickIcon(type, hex) {
+/** Palette groups, in order: one section per part kind. */
+const KIND_ORDER = ['brick', 'plate', 'tile', 'ramp'];
+
+/**
+ * Top-down SVG of a part at rotation r, in the given color. The long side runs across, as on the
+ * plate seen from the default camera. Studded parts show their studs, tiles a plain top, ramps
+ * their slope: shaded darker toward the low edge, one line per 0.24 of rise (denser = steeper)
+ * and a chevron pointing uphill. Built only from catalog numbers.
+ */
+function brickIcon(type, hex, r = 0) {
   const s = 12, pad = 2;
-  const W = type.d * s + pad * 2, H = type.w * s + pad * 2; // show long side horizontally
-  let studs = '';
-  for (let i = 0; i < type.d; i++) {
-    for (let j = 0; j < type.w; j++) {
-      studs += `<circle cx="${pad + i * s + s / 2}" cy="${pad + j * s + s / 2}" r="${s * 0.3}" fill="${hex}" stroke="rgba(0,0,0,.25)" stroke-width="1"/>`;
+  const f = footprint(type, r);
+  const W = f.d * s + pad * 2, H = f.w * s + pad * 2;
+  // Grid rect at r = 0 (x across w, z along d) -> SVG rect at rotation r.
+  const rect = (x, z, w, d, attrs) => {
+    const q = turnRect({ x, z, w, d }, type.w, type.d, r);
+    return `<rect x="${pad + q.z * s}" y="${pad + q.x * s}" width="${q.d * s}" height="${q.w * s}" ${attrs}/>`;
+  };
+  // Grid point at r = 0 -> SVG point at rotation r (same turn as turnRect).
+  const point = (x, z) => {
+    for (let i = 0, W0 = type.w, D0 = type.d; i < (r & 3); i++) { [x, z] = [D0 - z, x]; [W0, D0] = [D0, W0]; }
+    return `${pad + z * s},${pad + x * s}`;
+  };
+  let detail = '';
+  if (hasStuds(type)) {
+    for (let i = 0; i < f.d; i++) {
+      for (let j = 0; j < f.w; j++) {
+        detail += `<circle cx="${pad + i * s + s / 2}" cy="${pad + j * s + s / 2}" r="${s * 0.3}" fill="${hex}" stroke="rgba(0,0,0,.25)" stroke-width="1"/>`;
+      }
     }
+  } else if (type.kind === 'tile') {
+    detail = rect(0.12, 0.12, type.w - 0.24, type.d - 0.24, 'rx="1.5" fill="rgba(255,255,255,.18)"');
+  } else if (type.kind === 'ramp') {
+    const { rise, slopeEnd } = rampProfile(type);
+    const step = 0.24 / rise;
+    const bands = Math.max(1, Math.round(slopeEnd / step));
+    for (let k = 0; k < bands; k++) {
+      const z0 = (k * slopeEnd) / bands, z1 = ((k + 1) * slopeEnd) / bands;
+      detail += rect(0, z0, type.w, z1 - z0, `fill="rgba(0,0,0,${(0.28 * (1 - k / bands)).toFixed(3)})"`);
+      if (k > 0) detail += rect(0, z0 - 0.02, type.w, 0.04, 'fill="rgba(0,0,0,.3)"');
+    }
+    const cx = type.w / 2, cz = slopeEnd / 2, a = Math.min(0.3, slopeEnd / 4), b = Math.min(0.35, type.w / 3);
+    detail += `<polyline points="${point(cx - b, cz - a)} ${point(cx, cz + a)} ${point(cx + b, cz - a)}" fill="none" stroke="rgba(255,255,255,.85)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
   }
-  const rx = type.h === 1 ? 1.5 : 2.5;
+  const rx = type.h === 1 || type.kind === 'ramp' ? 1.5 : 2.5;
   return `<svg viewBox="0 0 ${W} ${H}" width="${W * 1.6}" height="${H * 1.6}">
     <rect x="${pad - 1}" y="${pad - 1}" width="${W - pad * 2 + 2}" height="${H - pad * 2 + 2}" rx="${rx}" fill="${hex}" stroke="rgba(0,0,0,.3)" stroke-width="1"/>
-    ${studs}</svg>`;
+    ${detail}</svg>`;
 }
 
 const QUALITY_NAMES = { low: 'Performance', medium: 'Medium', high: 'High' };
@@ -41,8 +75,7 @@ export function createUI(root, builder) {
   root.innerHTML = `
     <aside class="bb-panel" aria-label="Build settings">
       <div class="bb-scroll">
-        <section><h3>Bricks</h3><div class="bb-types" data-kind="3"></div></section>
-        <section><h3>Plates</h3><div class="bb-types" data-kind="1"></div></section>
+        ${KIND_ORDER.map((k) => `<section><h3>${KIND_NAMES[k]}s</h3><div class="bb-types" data-kind="${k}"></div></section>`).join('')}
         <section><h3>Color</h3><div class="bb-colors"></div></section>
       </div>
       <div class="bb-trash">${ICONS.trash}<span>Drop here to delete</span></div>
@@ -113,8 +146,8 @@ export function createUI(root, builder) {
     const btn = document.createElement('button');
     btn.className = 'bb-type';
     btn.dataset.t = t;
-    btn.title = `${type.h === 3 ? 'Brick' : 'Plate'} ${type.label}`;
-    root.querySelector(`.bb-types[data-kind="${type.h}"]`).appendChild(btn);
+    btn.title = `${KIND_NAMES[type.kind]} ${type.label}`;
+    root.querySelector(`.bb-types[data-kind="${type.kind}"]`).appendChild(btn);
     btn.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       e.preventDefault(); // no text selection / long-press callout starting on the palette
@@ -351,12 +384,11 @@ export function createUI(root, builder) {
     const d = builder.drag;
     if (!d?.brick || !d.moved) { if (spriteKey) hideSprite(); return; }
     const { t, c, r } = d.brick;
-    const key = `${t}:${c}:${r & 1}`;
+    const type = BRICK_TYPES[t];
+    // A ramp looks different in all four turns; other parts only differ by which side is long.
+    const key = `${t}:${c}:${type.kind === 'ramp' ? r & 3 : r & 1}`;
     if (key !== spriteKey) {
-      const type = BRICK_TYPES[t];
-      const f = footprint(type, r);
-      // brickIcon draws d studs across and w down: swap so the sprite matches the rotation.
-      sprite.innerHTML = brickIcon({ w: f.w, d: f.d, h: type.h }, COLORS[c].hex);
+      sprite.innerHTML = brickIcon(type, COLORS[c].hex, r);
       spriteKey = key;
     }
     sprite.classList.add('show');

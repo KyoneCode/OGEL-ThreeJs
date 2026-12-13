@@ -99,7 +99,7 @@
       if (attr('max-fps')) lines.push(`max-fps="${attr('max-fps')}"`);
       if (attr('background') === 'transparent') lines.push('background="transparent"');
       document.getElementById('snippet').textContent =
-`<script type="module" src="https://cdn.jsdelivr.net/npm/brick-builder@0.1/dist/brick-hero.standalone.js"><\/script>
+`<script type="module" src="https://cdn.jsdelivr.net/npm/brick-builder@0.2/dist/brick-hero.standalone.js"><\/script>
 
 <brick-hero ${lines.join('\n            ')}
             style="position:absolute; inset:0"></brick-hero>`;

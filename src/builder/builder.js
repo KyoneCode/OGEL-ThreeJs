@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { GRID_SIZE, PLATE_HEIGHT, MAX_LEVEL, BRICK_TYPES, COLORS, footprint } from '../core/constants.js';
-import { getBrickGeometry } from '../core/geometry.js';
+import { GRID_SIZE, PLATE_HEIGHT, MAX_LEVEL, BRICK_TYPES, COLORS, footprint, canStackOn, partShadowBoxes } from '../core/constants.js';
+import { getPartGeometry } from '../core/geometry.js';
 import { getColorMaterial } from '../core/materials.js';
 import { normalizeBuild, LIMITS } from '../core/seed.js';
 import { QUALITY_OPTIONS } from '../core/stage.js';
@@ -136,11 +136,7 @@ export class Builder extends EventTarget {
     stage.setMaxFps(this.maxFps);
     stage.onQualityChange(() => this._refreshDetail());
     // Fake shadows (Performance quality) are repainted whenever the build changes.
-    stage.setFakeShadowSource(() => this.bricks.map((b) => {
-      const type = BRICK_TYPES[b.t];
-      const f = footprint(type, b.r);
-      return { x: b.x, z: b.z, w: f.w, d: f.d, top: (b.y + type.h) * PLATE_HEIGHT };
-    }));
+    stage.setFakeShadowSource(() => this.bricks.flatMap((b) => partShadowBoxes(BRICK_TYPES[b.t], b.r, b.x, b.z, b.y)));
     this.addEventListener('change', () => stage.invalidateFakeShadow());
     this._bind();
     this._load();
@@ -417,20 +413,25 @@ export class Builder extends EventTarget {
     if (this._collides(items, x, level, z, ignore)) return { x, y: level, z, valid: false, blocked: true };
     // Settle: the highest support under any item, measured from its bottom. Since the start spot is
     // free, nothing can be crossed on the way down (any brick in the way would be that support).
-    let y = 0;
+    // Each item also notes whether studs hold it there (the baseplate or a brick/plate at that
+    // height). The group needs at least one such contact: resting only on tiles or ramps is blocked.
+    let y = 0, studded = true;
     for (const it of items) {
       const t = BRICK_TYPES[it.t], f = footprint(t, it.r);
       const ix = x + it.dx, iz = z + it.dz, bottom = level + it.dy;
-      let support = 0;
+      let support = 0, studs = true; // the baseplate has studs everywhere
       for (const b of this.bricks) {
         if (ignore?.has(b)) continue;
         const bt = BRICK_TYPES[b.t], bf = footprint(bt, b.r);
         const top = b.y + bt.h;
-        if (top <= bottom && top > support && ix < b.x + bf.w && ix + f.w > b.x && iz < b.z + bf.d && iz + f.d > b.z) support = top;
+        if (top > bottom || top < support || !(ix < b.x + bf.w && ix + f.w > b.x && iz < b.z + bf.d && iz + f.d > b.z)) continue;
+        if (top > support) { support = top; studs = false; }
+        if (canStackOn(bt)) studs = true;
       }
-      y = Math.max(y, support - it.dy);
+      const rest = support - it.dy;
+      if (rest > y) { y = rest; studded = studs; } else if (rest === y && studs) studded = true;
     }
-    if (!this._fitsHeight(items, y)) return { x, y, z, valid: false, blocked: true };
+    if (!studded || !this._fitsHeight(items, y)) return { x, y, z, valid: false, blocked: true };
     return { x, y, z, valid: true };
   }
 
@@ -442,9 +443,9 @@ export class Builder extends EventTarget {
   /* ------------------------------------------------------------ meshes */
 
   /** Brick geometry / material at the stage's current graphics quality. */
-  _geo(w, d, h) {
+  _geo(type, r) {
     const t = this.stage.tier;
-    return getBrickGeometry(w, d, h, this.stage.quality === 'high' ? undefined : { studSegments: t.studSegments, studBevel: t.studBevel, bevel: t.bevel });
+    return getPartGeometry(type, r, this.stage.quality === 'high' ? undefined : { studSegments: t.studSegments, studBevel: t.studBevel, bevel: t.bevel });
   }
 
   _mat(c) { return getColorMaterial(c, this.stage.tier.lite); }
@@ -468,9 +469,7 @@ export class Builder extends EventTarget {
   /** After a quality change: swap every brick (and the preview) to the new detail and material. */
   _refreshDetail() {
     for (const b of this.bricks) {
-      const type = BRICK_TYPES[b.t];
-      const f = footprint(type, b.r);
-      b.mesh.geometry = this._geo(f.w, f.d, type.h);
+      b.mesh.geometry = this._geo(BRICK_TYPES[b.t], b.r);
       if (!b.mesh.userData.pick && !this.pickedGroup?.includes(b)) b.mesh.material = this._mat(b.c);
     }
     if (this.picked) for (const b of this.pickedGroup) { this._clearPickVisuals(b); this._applyPickVisuals(b, b === this.picked); }
@@ -480,13 +479,16 @@ export class Builder extends EventTarget {
   _meshFor(b) {
     const type = BRICK_TYPES[b.t];
     const f = footprint(type, b.r);
-    const mesh = new THREE.Mesh(this._geo(f.w, f.d, type.h), this._mat(b.c));
+    const mesh = new THREE.Mesh(this._geo(type, b.r), this._mat(b.c));
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.position.set(b.x - this.half, b.y * PLATE_HEIGHT, b.z - this.half);
     mesh.userData.brick = b;
-    mesh.userData.hitBox = new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(f.w, type.h * PLATE_HEIGHT, f.d));
-    mesh.raycast = boxRaycast;
+    // Ramps are picked by their real wedge (a few triangles), so a ray can pass over the low end.
+    if (type.kind !== 'ramp') {
+      mesh.userData.hitBox = new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(f.w, type.h * PLATE_HEIGHT, f.d));
+      mesh.raycast = boxRaycast;
+    }
     return mesh;
   }
 
@@ -697,9 +699,7 @@ export class Builder extends EventTarget {
     this._ghostKey = key;
     this.ghost.clear();
     for (const it of items) {
-      const type = BRICK_TYPES[it.t];
-      const f = footprint(type, it.r);
-      const m = new THREE.Mesh(this._geo(f.w, f.d, type.h), this._ghostMaterial(it.c));
+      const m = new THREE.Mesh(this._geo(BRICK_TYPES[it.t], it.r), this._ghostMaterial(it.c));
       m.position.set(it.dx, it.dy * PLATE_HEIGHT, it.dz);
       m.renderOrder = 10;
       m.userData.color = it.c;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { BRICK_TYPES, PLATE_HEIGHT, STUD_HEIGHT, footprint } from '../core/constants.js';
-import { getBrickBodyGeometry, getStudGeometry, studTop } from '../core/geometry.js';
+import { BRICK_TYPES, PLATE_HEIGHT, STUD_HEIGHT, footprint, hasStuds, partShadowBoxes } from '../core/constants.js';
+import { getPartGeometry, getStudGeometry, studTop } from '../core/geometry.js';
 import { getColorMaterial } from '../core/materials.js';
 import { decodeSeed, heavyBuildWarnings } from '../core/seed.js';
 import { Stage } from '../core/stage.js';
@@ -42,6 +42,27 @@ const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 const _m = new THREE.Matrix4();
 const _up = new THREE.Vector3(0, 1, 0);
 const _offset = new THREE.Vector3();
+
+/**
+ * Local matrix that turns a ramp's r = 0 wedge (x in [0, w], z in [0, d]) into rotation r inside
+ * its footprint: the same quarter turn as turnRect, (x, z) -> (D - z, x), applied r times.
+ */
+const _turns = new Map();
+function rampTurn(type, r) {
+  const key = `${type.id}:${r & 3}`;
+  let m = _turns.get(key);
+  if (!m) {
+    m = new THREE.Matrix4();
+    const step = new THREE.Matrix4();
+    for (let i = 0, W = type.w, D = type.d; i < (r & 3); i++) {
+      step.makeRotationY(-Math.PI / 2).setPosition(D, 0, 0);
+      m.premultiply(step);
+      [W, D] = [D, W];
+    }
+    _turns.set(key, m);
+  }
+  return m;
+}
 
 /*
  * Rendering: one InstancedMesh per (brick shape, color) for the bodies and one per color for the
@@ -159,7 +180,7 @@ export class BrickHero extends HTMLElement {
     this._last = performance.now();
     this._stage.onFrame(() => this._tick());
     // Fake shadows (when real ones are off) follow the bricks that have landed.
-    this._stage.setFakeShadowSource(() => this._bricks.filter((b) => b.landed).map((b) => b.fake));
+    this._stage.setFakeShadowSource(() => this._bricks.filter((b) => b.landed).flatMap((b) => b.fake));
     // A new graphics tier: rebuild the bricks at its detail, carrying on from the same moment.
     this._stage.onQualityChange(() => {
       if (!this._build) return;
@@ -242,20 +263,27 @@ export class BrickHero extends HTMLElement {
     this._bricks = order.map(({ b }) => {
       const type = BRICK_TYPES[b.t];
       const f = footprint(type, b.r);
-      const body = bucket(bodyBuckets, `${f.w}x${f.d}x${type.h}:${b.c}`, () => [getBrickBodyGeometry(f.w, f.d, type.h, tier.bevel), b.c]);
-      const sb = bucket(studBuckets, b.c, () => [getStudGeometry(tier.studSegments, tier.studBevel), b.c]);
+      // Ramps share one unturned wedge per type and color; the turn goes into the instance matrix.
+      const ramp = type.kind === 'ramp';
+      const body = ramp
+        ? bucket(bodyBuckets, `${type.id}:${b.c}`, () => [getPartGeometry(type, 0), b.c])
+        : bucket(bodyBuckets, `${f.w}x${f.d}x${type.h}:${b.c}`, () => [getPartGeometry(type, b.r, { bevel: tier.bevel }, { studs: false }), b.c]);
       const top = b.y + type.h, ly = studTop(type.h);
       const studs = [];
-      for (let i = 0; i < f.w; i++) for (let j = 0; j < f.d; j++) {
-        studs.push({ b: sb, i: sb.n++, lx: i + 0.5, ly, lz: j + 0.5, coveredBy: bottoms.get(cell(b.x + i, top, b.z + j)) ?? -1 });
+      if (hasStuds(type)) {
+        const sb = bucket(studBuckets, b.c, () => [getStudGeometry(tier.studSegments, tier.studBevel), b.c]);
+        for (let i = 0; i < f.w; i++) for (let j = 0; j < f.d; j++) {
+          studs.push({ b: sb, i: sb.n++, lx: i + 0.5, ly, lz: j + 0.5, coveredBy: bottoms.get(cell(b.x + i, top, b.z + j)) ?? -1 });
+        }
       }
       const x = b.x - half, y = b.y * PLATE_HEIGHT, z = b.z - half;
       box.expandByPoint(_offset.set(x, y, z)).expandByPoint(_offset.set(x + f.w, y + type.h * PLATE_HEIGHT + STUD_HEIGHT, z + f.d));
       // Baseplate studs this brick hides once it is down.
       const plate = [];
       if (b.y === 0) for (let i = 0; i < f.w; i++) for (let j = 0; j < f.d; j++) plate.push((b.x + i) * size + (b.z + j));
-      const fake = { x: b.x, z: b.z, w: f.w, d: f.d, top: top * PLATE_HEIGHT }; // for the fake shadow
-      return { x, y, z, body: { b: body, i: body.n++ }, studs, plate, covers: [], p: -1, landed: false, fake };
+      const fake = partShadowBoxes(type, b.r, b.x, b.z, b.y); // for the fake shadow
+      const turn = ramp ? rampTurn(type, b.r) : null;
+      return { x, y, z, body: { b: body, i: body.n++ }, studs, plate, covers: [], p: -1, landed: false, fake, turn };
     });
     this._box = box;
     for (const brick of this._bricks) for (const s of brick.studs) if (s.coveredBy >= 0) this._bricks[s.coveredBy].covers.push(s);
@@ -472,7 +500,9 @@ export class BrickHero extends HTMLElement {
       const sx = 1 + squash * 0.5, sy = 1 - squash;
       const y = brick.y + (1 - e) * DROP_HEIGHT;
       brick.sx = sx; brick.sy = sy; brick.py = y;
-      body.b.mesh.setMatrixAt(body.i, _m.makeScale(sx, sy, sx).setPosition(brick.x, y, brick.z));
+      _m.makeScale(sx, sy, sx).setPosition(brick.x, y, brick.z);
+      if (brick.turn) _m.multiply(brick.turn);
+      body.b.mesh.setMatrixAt(body.i, _m);
       for (const s of brick.studs) this._refreshStud(s, brick);
     }
     this._dirty.add(body.b.mesh);

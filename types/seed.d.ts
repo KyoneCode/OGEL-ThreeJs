@@ -1,6 +1,6 @@
 /** A build: a square baseplate of `size` studs and the bricks on it. */
 export interface Brick {
-  /** brick type index (see the README's catalog; 0 = brick 1x1 ... 9 = plate 2x4) */
+  /** part type index into BRICK_TYPES (append-only: 0-9 bricks and plates, 10-14 tiles, 15-21 ramps) */
   t: number;
   /** color index (0 = white ... 9 = tan) */
   c: number;

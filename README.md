@@ -4,7 +4,7 @@ Build with shiny plastic bricks on a stud baseplate in three.js, save the build 
 **seed** string, and drop it into any website as an animated hero background with one tag:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/brick-builder@0.1/dist/brick-hero.standalone.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/brick-builder@0.2/dist/brick-hero.standalone.js"></script>
 
 <brick-hero seed="bb1.AAwDEAQDAwAMCAMDAwAGBAQG" loop></brick-hero>
 ```
@@ -49,7 +49,7 @@ import { decodeSeed, encodeSeed } from 'brick-builder/seed'; // optional: work w
 from a CDN or copy it from `dist/` to your own server:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/brick-builder@0.1/dist/brick-hero.standalone.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/brick-builder@0.2/dist/brick-hero.standalone.js"></script>
 ```
 
 Then put the tag where the background goes. It fills its parent, so give the parent a size:
@@ -68,7 +68,7 @@ types are included.
 
 ## Controls
 
-The **Build** panel (left, or bottom on phones) holds bricks, plates and colors. The **Controls** bar (top) holds Settings, camera mode and the editing tools. **Settings** (gear) holds the control mode (Alpha / Beta), the **baseplate size** (default 20×20, no upper limit; it can't shrink below what your build needs, and big plates can get slow) and the selection outline switch. Your choices are remembered.
+The **Build** panel (left, or bottom on phones) holds bricks, plates, tiles, ramps and colors. **Tiles** are flat plates with a smooth top and **ramps** are sloped wedges (shallow or steep; Rotate turns which way they face). Neither has studs: a part can lean on or overhang them, but it needs at least one stud under it, so nothing can rest on tiles or ramps alone. They sit on studs like any brick. The **Controls** bar (top) holds Settings, camera mode and the editing tools. **Settings** (gear) holds the control mode (Alpha / Beta), the **baseplate size** (default 20×20, no upper limit; it can't shrink below what your build needs, and big plates can get slow) and the selection outline switch. Your choices are remembered.
 
 ### Control modes
 

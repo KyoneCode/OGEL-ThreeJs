@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { encodeSeed, decodeSeed, buildToJSON, buildFromJSON, SEED_PREFIX } from '../src/core/seed.js';
+import { BRICK_TYPES } from '../src/core/constants.js';
 
 const rand = (n) => Math.floor(Math.random() * n);
 function randomBuild(size, count) {
   const bricks = [];
   for (let i = 0; i < count; i++) {
-    const t = rand(10), r = rand(4);
+    const t = rand(BRICK_TYPES.length), r = rand(4);
     bricks.push({ t, c: rand(10), r, x: rand(size - 4), z: rand(size - 4), y: rand(60) });
   }
   return { size, bricks };
@@ -37,7 +38,7 @@ test('rejects garbage with readable errors', async () => {
   const good = await encodeSeed(randomBuild(20, 3));
   await assert.rejects(decodeSeed(good.slice(0, -3)), /cut off|damaged|outside|unknown|extra/);
   await assert.rejects(encodeSeed({ size: 20, bricks: [{ t: 4, c: 0, x: 19, z: 0, y: 0, r: 0 }] }), /outside/);
-  await assert.rejects(encodeSeed({ size: 20, bricks: [{ t: 99, c: 0, x: 0, z: 0, y: 0, r: 0 }] }), /unknown brick type/);
+  await assert.rejects(encodeSeed({ size: 20, bricks: [{ t: 99, c: 0, x: 0, z: 0, y: 0, r: 0 }] }), /Brick 1 uses a part from a newer version of Brick Builder/);
 });
 
 test('JSON round-trip', async () => {

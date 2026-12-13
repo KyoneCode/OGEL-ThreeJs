@@ -141,6 +141,7 @@ export function normalizeBuild(build) {
     const { t, c, x, z, y } = b;
     const r = b.r ?? 0;
     const bad = (what) => new Error(`Brick ${i + 1}: ${what}`);
+    if (Number.isInteger(t) && t >= BRICK_TYPES.length) throw new Error(`Brick ${i + 1} uses a part from a newer version of Brick Builder`);
     if (!Number.isInteger(t) || !BRICK_TYPES[t]) throw bad(`unknown brick type ${t}`);
     if (!Number.isInteger(c) || !COLORS[c]) throw bad(`unknown color ${c}`);
     if (!Number.isInteger(r) || r < 0 || r > 3) throw bad(`bad rotation ${r}`);

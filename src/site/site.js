@@ -6,7 +6,7 @@ import { decodeSeed } from '../core/seed.js';
 import { SAMPLES } from './samples.js';
 import { initialLang, applyLang, t } from './i18n.js';
 
-const CDN = 'https://cdn.jsdelivr.net/npm/brick-builder@0.1/dist/brick-hero.standalone.js';
+const CDN = 'https://cdn.jsdelivr.net/npm/brick-builder@0.2/dist/brick-hero.standalone.js';
 const $ = (sel, root = document) => root.querySelector(sel);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const counts = {}; // sample name -> brick count, filled once decoded
