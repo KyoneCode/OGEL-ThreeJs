@@ -158,6 +158,8 @@ export class BrickHero extends HTMLElement {
     this._stage.scene.add(this._group);
     this._last = performance.now();
     this._stage.onFrame(() => this._tick());
+    // Fake shadows (when real ones are off) follow the bricks that have landed.
+    this._stage.setFakeShadowSource(() => this._bricks.filter((b) => b.landed).map((b) => b.fake));
     // A new graphics tier: rebuild the bricks at its detail, carrying on from the same moment.
     this._stage.onQualityChange(() => {
       if (!this._build) return;
@@ -252,7 +254,8 @@ export class BrickHero extends HTMLElement {
       // Baseplate studs this brick hides once it is down.
       const plate = [];
       if (b.y === 0) for (let i = 0; i < f.w; i++) for (let j = 0; j < f.d; j++) plate.push((b.x + i) * size + (b.z + j));
-      return { x, y, z, body: { b: body, i: body.n++ }, studs, plate, covers: [], p: -1, landed: false };
+      const fake = { x: b.x, z: b.z, w: f.w, d: f.d, top: top * PLATE_HEIGHT }; // for the fake shadow
+      return { x, y, z, body: { b: body, i: body.n++ }, studs, plate, covers: [], p: -1, landed: false, fake };
     });
     this._box = box;
     for (const brick of this._bricks) for (const s of brick.studs) if (s.coveredBy >= 0) this._bricks[s.coveredBy].covers.push(s);
@@ -397,6 +400,7 @@ export class BrickHero extends HTMLElement {
         brick.landed = landed;
         for (const s of brick.covers) this._refreshStud(s);
         if (this._plateStuds && brick.plate.length) this._coverPlate(brick.plate, landed);
+        this._stage.invalidateFakeShadow();
       }
     }
     this._flush();

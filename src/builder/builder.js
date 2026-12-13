@@ -106,6 +106,13 @@ export class Builder extends EventTarget {
     if (this.quality !== stage.qualitySetting) stage.setQuality(this.quality);
     stage.setMaxFps(this.maxFps);
     stage.onQualityChange(() => this._refreshDetail());
+    // Fake shadows (Performance quality) are repainted whenever the build changes.
+    stage.setFakeShadowSource(() => this.bricks.map((b) => {
+      const type = BRICK_TYPES[b.t];
+      const f = footprint(type, b.r);
+      return { x: b.x, z: b.z, w: f.w, d: f.d, top: (b.y + type.h) * PLATE_HEIGHT };
+    }));
+    this.addEventListener('change', () => stage.invalidateFakeShadow());
     this._bind();
     this._load();
     stage.onFrame(() => this._animate());

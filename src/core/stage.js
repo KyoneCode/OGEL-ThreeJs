@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GRID_SIZE, PLATE_HEIGHT, BASEPLATE_COLOR } from './constants.js';
 import { getStudGeometry } from './geometry.js';
-import { makePlasticMaterial } from './materials.js';
+import { makePlasticMaterial, fakeShadowUniforms } from './materials.js';
 
 const ROOM_COLOR = '#efefec';
 
@@ -106,6 +106,31 @@ function makeBaseplate(size, quality) {
 }
 
 const _dir = new THREE.Vector3();
+
+/*
+ * Fake shadows, used whenever real shadow mapping is off (the Performance tier, or auto after it
+ * dropped shadows). The build is treated as a height field: for every spot on the plate we
+ * precompute, on the CPU, how high a point there can be and still have bricks between it and the
+ * sun. That small texture is computed only when bricks land or change, and the plastic shader
+ * darkens the sun's light for anything below it (see materials.js). No shadow pass, no PCF.
+ * A static soft patch under the baseplate grounds it on the floor.
+ */
+const SUN = { x: -6, y: 30, z: -8 };               // direction toward the sun (matches the key light)
+const SUN_RISE = SUN.y / Math.hypot(SUN.x, SUN.z);  // height gained per stud walked toward the sun
+
+function makeSoftRect(px = 64, pad = 0.18) {
+  const c = document.createElement('canvas');
+  c.width = c.height = px;
+  const g = c.getContext('2d');
+  const p = px * pad;
+  g.filter = `blur(${p * 0.45}px)`;
+  g.fillStyle = '#000';
+  g.fillRect(p, p, px - 2 * p, px - 2 * p);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.NoColorSpace;
+  return tex;
+}
+
 
 /**
  * Renderer + scene + studio lighting + baseplate + camera, shared by the
@@ -223,6 +248,7 @@ export class Stage {
       this._govern(t);
       this._lastRender = t;
       for (const fn of this._onFrame) fn(t);
+      this._updateFakeShadow(t);
       this.controls?.update();
       renderer.render(scene, this.camera);
       if (this._stopAfterFrame) { this._stopAfterFrame = false; this.setActive(false); }
@@ -279,7 +305,7 @@ export class Stage {
       this.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
     }
     if (changed) {
-      this.setGridSize(this.size); // rebuilds the baseplate at the new detail
+      this.setGridSize(this.size); // rebuilds the baseplate at the new detail (and the fake shadow)
       for (const fn of this._onQuality) fn(tierName);
     }
     this.invalidateShadows();
@@ -300,6 +326,86 @@ export class Stage {
 
   /** Called with the new tier name after setQuality changes it. Returns an unsubscribe function. */
   onQualityChange(fn) { this._onQuality.add(fn); return () => this._onQuality.delete(fn); }
+
+  /**
+   * Where fake shadows come from: fn() returns the bricks that should cast one, as
+   * { x, z, w, d, top } in plate studs (x, z from the plate's corner) and world units (top).
+   * Call invalidateFakeShadow() when that list changes.
+   */
+  setFakeShadowSource(fn) { this._fakeSource = fn; this.invalidateFakeShadow(); }
+
+  invalidateFakeShadow() { this._fakeDirty = true; }
+
+  /** Size the fake-shadow height map and the floor patch for the current plate. */
+  _layoutFakeShadow() {
+    const size = this.size;
+    if (!this._fake) {
+      const plate = new THREE.Mesh(
+        new THREE.PlaneGeometry(1, 1),
+        new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: makeSoftRect(), transparent: true, opacity: 0.2, depthWrite: false, toneMapped: false, fog: false }),
+      );
+      plate.rotation.x = -Math.PI / 2;
+      this.scene.add(plate);
+      this._fake = { plate, tex: null };
+    }
+    const f = this._fake;
+    f.res = size <= 64 ? 2 : 1;                       // texels per stud
+    f.n = Math.min(1024, size * f.res);
+    f.res = f.n / size;
+    f.tex?.dispose();
+    f.data = new Uint16Array(f.n * f.n);
+    f.tex = new THREE.DataTexture(f.data, f.n, f.n, THREE.RedFormat, THREE.HalfFloatType);
+    f.tex.magFilter = f.tex.minFilter = THREE.LinearFilter;
+    f.tex.needsUpdate = true;
+    f.xform = new THREE.Vector4(-size / 2, -size / 2, 1 / size, 1 / size);
+    f.plate.scale.set(size * 1.22 + 2, size * 1.22 + 2, 1);
+    f.plate.position.set(size * 0.04, -PLATE_HEIGHT * 0.8 + 0.004, size * 0.06);
+    this._fakeDirty = true;
+  }
+
+  /** Recompute the height map when the bricks changed (at most ~8 times a second). */
+  _updateFakeShadow(t) {
+    const f = this._fake;
+    if (!f) return;
+    const on = !this.renderer.shadowMap.enabled && this.baseplate.visible;
+    f.plate.visible = on;
+    fakeShadowUniforms.fsOn.value = on ? 1 : 0;
+    fakeShadowUniforms.fsMap.value = f.tex;
+    fakeShadowUniforms.fsXform.value = f.xform;
+    if (!on || !this._fakeDirty || t - (f.at ?? -1e9) < 120) return;
+    this._fakeDirty = false;
+    f.at = t;
+    const { n, res } = f;
+    const size = this.size;
+    // Column heights (world units) on the texel grid.
+    const H = f.heights?.length === n * n ? f.heights.fill(0) : (f.heights = new Float32Array(n * n));
+    for (const b of this._fakeSource?.() || []) {
+      const x0 = Math.max(0, Math.floor(b.x * res)), x1 = Math.min(n, Math.ceil((b.x + b.w) * res));
+      const z0 = Math.max(0, Math.floor(b.z * res)), z1 = Math.min(n, Math.ceil((b.z + b.d) * res));
+      for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) if (H[z * n + x] < b.top) H[z * n + x] = b.top;
+    }
+    let maxH = 0;
+    for (let i = 0; i < H.length; i++) if (H[i] > maxH) maxH = H[i];
+    // Shadow ceiling: walk toward the sun; a column of height h at distance d shades everything below h - d * rise.
+    const len = Math.hypot(SUN.x, SUN.z), dx = (SUN.x / len) * res, dz = (SUN.z / len) * res;
+    const step = 0.5 / res, maxD = maxH / SUN_RISE;
+    const out = f.data;
+    for (let z = 0; z < n; z++) {
+      for (let x = 0; x < n; x++) {
+        let ceil = 0;
+        if (maxH > 0) {
+          for (let d = step; d <= maxD; d += step) {
+            const sx = Math.floor(x + 0.5 + dx * d), sz = Math.floor(z + 0.5 + dz * d);
+            if (sx < 0 || sz < 0 || sx >= n || sz >= n) break;
+            const c = H[sz * n + sx] - d * SUN_RISE;
+            if (c > ceil) ceil = c;
+          }
+        }
+        out[z * n + x] = THREE.DataUtils.toHalfFloat(ceil);
+      }
+    }
+    f.tex.needsUpdate = true;
+  }
 
   /** Redraw the shadow map on the next frame (with manualShadows). */
   invalidateShadows() { this.renderer.shadowMap.needsUpdate = true; }
@@ -372,6 +478,7 @@ export class Stage {
     this.size = size;
     this.baseplate = makeBaseplate(size, this.quality);
     this.scene.add(this.baseplate);
+    this._layoutFakeShadow();
     this.invalidateShadows();
     // Shadow camera covers the plate (sharpness drops on huge plates: the map size is fixed).
     const sc = this.sun.shadow.camera;
@@ -458,6 +565,12 @@ export class Stage {
     this.scene.environment?.dispose();
     this.sun.shadow.dispose();
     if (this.floor) { this.floor.geometry.dispose(); this.floor.material.dispose(); }
+    if (this._fake) {
+      const m = this._fake.plate;
+      m.geometry.dispose(); m.material.alphaMap.dispose(); m.material.dispose();
+      this._fake.tex?.dispose();
+      if (fakeShadowUniforms.fsMap.value === this._fake.tex) { fakeShadowUniforms.fsMap.value = null; fakeShadowUniforms.fsOn.value = 0; }
+    }
     this.renderer.dispose();
     this.renderer.forceContextLoss(); // hand the WebGL context back now (browsers cap live contexts)
     this.renderer.domElement.remove();
