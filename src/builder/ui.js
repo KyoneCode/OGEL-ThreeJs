@@ -29,6 +29,14 @@ function brickIcon(type, hex) {
     ${studs}</svg>`;
 }
 
+const QUALITY_NAMES = { low: 'Performance', medium: 'Medium', high: 'High' };
+const QUALITY_DESC = {
+  auto: (tier) => `Picked for this device (${QUALITY_NAMES[tier]}), lowers itself if it gets slow`,
+  low: () => 'Smoothest: no shadows, simpler bricks. For older phones',
+  medium: () => 'Soft shadows, lighter materials. Good for most phones',
+  high: () => 'Full detail and glossy plastic. For desktops and fast phones',
+};
+
 export function createUI(root, builder) {
   root.innerHTML = `
     <aside class="bb-panel" aria-label="Build settings">
@@ -61,6 +69,15 @@ export function createUI(root, builder) {
         <div class="bb-seg" role="radiogroup" aria-label="Control mode">
           <button data-mode="alpha" role="radio">Alpha</button>
           <button data-mode="beta" role="radio">Beta</button>
+        </div>
+      </div>
+      <div class="bb-setting bb-quality-row">
+        <div><b>Graphics quality</b><small class="bb-quality-desc"></small></div>
+        <div class="bb-seg" role="radiogroup" aria-label="Graphics quality">
+          <button data-quality="auto" role="radio">Auto</button>
+          <button data-quality="low" role="radio">Performance</button>
+          <button data-quality="medium" role="radio">Medium</button>
+          <button data-quality="high" role="radio">High</button>
         </div>
       </div>
       <div class="bb-setting bb-size-row">
@@ -204,6 +221,8 @@ export function createUI(root, builder) {
   settings.addEventListener('click', (e) => {
     const mode = e.target.closest('[data-mode]')?.dataset.mode;
     if (mode) builder.setControlMode(mode);
+    const quality = e.target.closest('[data-quality]')?.dataset.quality;
+    if (quality) builder.setQuality(quality);
   });
   // Baseplate size: no upper limit (huge plates are the builder's own call), never smaller than the build.
   const sizeInput = settings.querySelector('.bb-size input');
@@ -286,6 +305,12 @@ export function createUI(root, builder) {
     root.querySelector('.bb-mode-desc').textContent = builder.controlMode === 'alpha'
       ? 'Alpha: click the plate to place, or drag bricks in'
       : 'Beta: bricks only come in by dragging from the panel';
+    root.querySelectorAll('[data-quality]').forEach((b) => {
+      const on = b.dataset.quality === builder.quality;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+    });
+    root.querySelector('.bb-quality-desc').textContent = QUALITY_DESC[builder.quality]?.(builder.stage.quality) ?? '';
     root.querySelector('[data-setting="outline"]').checked = builder.showOutline;
     root.classList.toggle('bb-delete-mode', builder.tool === 'delete');
     root.classList.toggle('bb-has-pick', !!builder.picked);

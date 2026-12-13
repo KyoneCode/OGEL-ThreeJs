@@ -2,7 +2,10 @@ import { Stage } from './core/stage.js';
 import { Builder } from './builder/builder.js';
 import { createUI } from './builder/ui.js';
 
-const stage = new Stage(document.getElementById('stage'));
+// Start at the saved graphics quality so the renderer is made with the right settings.
+let quality = 'auto';
+try { quality = JSON.parse(localStorage.getItem('brick-builder:prefs') || '{}').quality || 'auto'; } catch { /* ignore */ }
+const stage = new Stage(document.getElementById('stage'), { quality });
 const builder = new Builder(stage);
 const ui = createUI(document.getElementById('ui'), builder);
 

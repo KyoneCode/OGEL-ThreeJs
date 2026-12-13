@@ -3,6 +3,7 @@ import { GRID_SIZE, PLATE_HEIGHT, MAX_LEVEL, BRICK_TYPES, COLORS, footprint } fr
 import { getBrickGeometry } from '../core/geometry.js';
 import { getColorMaterial } from '../core/materials.js';
 import { normalizeBuild, LIMITS } from '../core/seed.js';
+import { QUALITY_OPTIONS } from '../core/stage.js';
 import { sound } from './sound.js';
 
 const CLICK_SLOP = 6;                      // px a pointer may move and still count as a tap
@@ -99,7 +100,10 @@ export class Builder extends EventTarget {
     this.lastPointer = null;   // {x, y} client coords
     this.trashEl = null;       // element that deletes bricks dropped on it (set by UI)
 
+    this.quality = 'auto';
     this._loadPrefs();
+    if (this.quality !== stage.qualitySetting) stage.setQuality(this.quality);
+    stage.onQualityChange(() => this._refreshDetail());
     this._bind();
     this._load();
     stage.onFrame(() => this._animate());
@@ -357,10 +361,38 @@ export class Builder extends EventTarget {
 
   /* ------------------------------------------------------------ meshes */
 
+  /** Brick geometry / material at the stage's current graphics quality. */
+  _geo(w, d, h) {
+    const t = this.stage.tier;
+    return getBrickGeometry(w, d, h, this.stage.quality === 'high' ? undefined : { studSegments: t.studSegments, studBevel: t.studBevel, bevel: t.bevel });
+  }
+
+  _mat(c) { return getColorMaterial(c, this.stage.tier.lite); }
+
+  /** Graphics quality: auto | low | medium | high (saved with the other preferences). */
+  setQuality(q) {
+    this.stage.setQuality(q);
+    this.quality = this.stage.qualitySetting;
+    this._savePrefs();
+    this._emit('select'); // refreshes the settings UI;
+  }
+
+  /** After a quality change: swap every brick (and the preview) to the new detail and material. */
+  _refreshDetail() {
+    for (const b of this.bricks) {
+      const type = BRICK_TYPES[b.t];
+      const f = footprint(type, b.r);
+      b.mesh.geometry = this._geo(f.w, f.d, type.h);
+      if (!b.mesh.userData.pick && !this.pickedGroup?.includes(b)) b.mesh.material = this._mat(b.c);
+    }
+    if (this.picked) for (const b of this.pickedGroup) { this._clearPickVisuals(b); this._applyPickVisuals(b, b === this.picked); }
+    this._ghostKey = null;
+  }
+
   _meshFor(b) {
     const type = BRICK_TYPES[b.t];
     const f = footprint(type, b.r);
-    const mesh = new THREE.Mesh(getBrickGeometry(f.w, f.d, type.h), getColorMaterial(b.c));
+    const mesh = new THREE.Mesh(this._geo(f.w, f.d, type.h), this._mat(b.c));
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.position.set(b.x - this.half, b.y * PLATE_HEIGHT, b.z - this.half);
@@ -453,7 +485,7 @@ export class Builder extends EventTarget {
 
   _applyPickVisuals(b, isRoot) {
     if (isRoot) {
-      const mat = getColorMaterial(b.c).clone();
+      const mat = this._mat(b.c).clone();
       mat.emissive = new THREE.Color(COLORS[b.c].hex).multiplyScalar(0.18);
       b.mesh.material = mat;
     }
@@ -473,8 +505,8 @@ export class Builder extends EventTarget {
   _clearPickVisuals(b) {
     const outline = b.mesh.getObjectByName('outline');
     if (outline) { b.mesh.remove(outline); outline.geometry.dispose(); }
-    if (b.mesh.material !== getColorMaterial(b.c)) b.mesh.material.dispose();
-    b.mesh.material = getColorMaterial(b.c);
+    if (b.mesh.material !== this._mat(b.c)) b.mesh.material.dispose();
+    b.mesh.material = this._mat(b.c);
   }
 
   /** Rotate the selected brick (and its stack) a quarter turn in place. */
@@ -560,7 +592,7 @@ export class Builder extends EventTarget {
     for (const it of items) {
       const type = BRICK_TYPES[it.t];
       const f = footprint(type, it.r);
-      const m = new THREE.Mesh(getBrickGeometry(f.w, f.d, type.h), this._ghostMaterial(it.c));
+      const m = new THREE.Mesh(this._geo(f.w, f.d, type.h), this._ghostMaterial(it.c));
       m.position.set(it.dx, it.dy * PLATE_HEIGHT, it.dz);
       m.renderOrder = 10;
       this.ghost.add(m);
@@ -863,7 +895,7 @@ export class Builder extends EventTarget {
   }
 
   _savePrefs() {
-    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ controlMode: this.controlMode, cameraMode: this.cameraMode, showOutline: this.showOutline })); } catch { /* ignore */ }
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ controlMode: this.controlMode, cameraMode: this.cameraMode, showOutline: this.showOutline, quality: this.quality })); } catch { /* ignore */ }
   }
 
   _loadPrefs() {
@@ -872,6 +904,7 @@ export class Builder extends EventTarget {
       if (CONTROL_MODES.includes(p.controlMode)) this.controlMode = p.controlMode;
       this.cameraMode = !!p.cameraMode;
       if (p.showOutline === false) this.showOutline = false;
+      this.quality = QUALITY_OPTIONS.includes(p.quality) ? p.quality : 'auto';
     } catch { /* ignore */ }
   }
 }

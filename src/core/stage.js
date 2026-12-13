@@ -8,6 +8,32 @@ import { makePlasticMaterial } from './materials.js';
 const ROOM_COLOR = '#efefec';
 
 /**
+ * Per-tier render settings. high = desktop look; medium = phones / small screens; low = weak
+ * devices (no shadows, no MSAA, 30 fps cap). The auto tier also adapts at runtime (see _govern).
+ */
+export const TIERS = {
+  high:   { dpr: 2,    minDpr: 1,    antialias: true,  shadows: true,  shadowSize: 2048, shadowRadius: 7, studSegments: 20, plateStudSegments: 16, studBevel: 3, bevel: 3, lite: false, studShadows: true,  fps: 0 },
+  medium: { dpr: 1.5,  minDpr: 0.85, antialias: true,  shadows: true,  shadowSize: 1024, shadowRadius: 3, studSegments: 12, plateStudSegments: 10, studBevel: 2, bevel: 2, lite: true,  studShadows: false, fps: 0 },
+  low:    { dpr: 1,    minDpr: 0.75, antialias: false, shadows: false, shadowSize: 512,  shadowRadius: 2, studSegments: 8,  plateStudSegments: 6,  studBevel: 1, bevel: 1, lite: true,  studShadows: false, fps: 30 },
+};
+
+/** The choices offered to people, in order (labels are the UI's business). */
+export const QUALITY_OPTIONS = ['auto', 'low', 'medium', 'high'];
+
+/** Best guess of what this device can handle, from cheap signals (no GPU probing). */
+export function detectQuality() {
+  const nav = typeof navigator !== 'undefined' ? navigator : {};
+  const mem = nav.deviceMemory || 0;          // Chromium only, rounded, capped at 8
+  const cores = nav.hardwareConcurrency || 0;
+  const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  const small = Math.min(window.innerWidth, window.innerHeight) < 700;
+  const saveData = nav.connection?.saveData === true;
+  if (saveData || (mem && mem <= 2) || (coarse && cores && cores <= 4)) return 'low';
+  if (coarse || small || (mem && mem <= 4)) return 'medium';
+  return 'high';
+}
+
+/**
  * Builds the soft white "photo studio" environment used for reflections:
  * a grey room with one big, bright softbox on the ceiling.
  */
@@ -42,22 +68,24 @@ function makeEnvironment(renderer) {
 }
 
 function makeBaseplate(size, quality) {
+  const tier = TIERS[quality];
   const group = new THREE.Group();
   group.name = 'baseplate';
-  const mat = makePlasticMaterial(BASEPLATE_COLOR);
+  const mat = makePlasticMaterial(BASEPLATE_COLOR, tier.lite);
   mat.roughness = 0.42;
-  mat.clearcoat = 0.5;
+  if (!tier.lite) mat.clearcoat = 0.5;
 
   const thickness = PLATE_HEIGHT * 0.8;
-  const body = new THREE.Mesh(new RoundedBoxGeometry(size, thickness, size, 3, 0.05), mat);
+  const body = new THREE.Mesh(new RoundedBoxGeometry(size, thickness, size, tier.bevel, 0.05), mat);
   body.position.y = -thickness / 2;
   body.receiveShadow = true;
   body.castShadow = quality !== 'low';
   group.add(body);
 
   // Studs are one instanced mesh; big plates get simpler studs to keep the triangle count sane.
-  const segments = size <= 48 ? 28 : size <= 128 ? 14 : 8;
-  const studs = new THREE.InstancedMesh(getStudGeometry(segments), mat, size * size);
+  const base = tier.plateStudSegments;
+  const segments = size <= 48 ? base : size <= 128 ? Math.max(6, Math.round(base * 0.6)) : 6;
+  const studs = new THREE.InstancedMesh(getStudGeometry(segments, tier.studBevel), mat, size * size);
   const m = new THREE.Matrix4();
   let i = 0;
   for (let x = 0; x < size; x++) {
@@ -66,7 +94,7 @@ function makeBaseplate(size, quality) {
       studs.setMatrixAt(i++, m);
     }
   }
-  studs.castShadow = quality !== 'low' && size <= 64;
+  studs.castShadow = tier.studShadows && size <= 64;
   studs.receiveShadow = true;
   group.add(studs);
   // Only the flat body is ray-tested: testing thousands of stud instances on every pointer move is slow.
@@ -77,26 +105,39 @@ function makeBaseplate(size, quality) {
   return group;
 }
 
+const _dir = new THREE.Vector3();
+
 /**
  * Renderer + scene + studio lighting + baseplate + camera, shared by the
  * builder and (later) the hero player.
  */
 export class Stage {
-  constructor(container, { quality = 'auto', transparent = false, controls = true, size = GRID_SIZE } = {}) {
+  /**
+   * quality: auto | high | medium | low. auto picks a tier from the device and then adapts
+   * resolution (and, as a last resort, shadows) to the measured frame rate.
+   * manualShadows: the caller redraws the shadow map with invalidateShadows() only when something
+   * moved (the light never moves, so an orbiting camera doesn't need new shadows).
+   */
+  constructor(container, { quality = 'auto', transparent = false, controls = true, size = GRID_SIZE, manualShadows = false } = {}) {
     this.container = container;
-    if (quality === 'auto') {
-      const small = Math.min(window.innerWidth, window.innerHeight) < 700;
-      const lowMem = navigator.deviceMemory && navigator.deviceMemory <= 4;
-      quality = small || lowMem ? 'medium' : 'high';
-    }
+    if (!QUALITY_OPTIONS.includes(quality)) quality = 'auto';
+    this.qualitySetting = quality;
+    this.adaptive = quality === 'auto';
+    if (!TIERS[quality]) quality = detectQuality();
     this.quality = quality;
+    const tier = this.tier = TIERS[quality];
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: transparent, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality === 'high' ? 2 : 1.5));
+    // MSAA can only be chosen when the WebGL context is made, so it follows the first tier.
+    const renderer = new THREE.WebGLRenderer({ antialias: tier.antialias, alpha: transparent, powerPreference: 'high-performance' });
+    this.maxDpr = Math.min(window.devicePixelRatio || 1, tier.dpr);
+    this.minDpr = Math.min(this.maxDpr, tier.minDpr);
+    renderer.setPixelRatio(this.maxDpr);
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.toneMappingExposure = 1.0;
-    renderer.shadowMap.enabled = quality !== 'low';
+    renderer.shadowMap.enabled = tier.shadows;
     renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = !manualShadows;
+    renderer.shadowMap.needsUpdate = true;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.touchAction = 'none';
     container.appendChild(renderer.domElement);
@@ -116,9 +157,9 @@ export class Stage {
     sun.position.set(-6, 30, -8);
     sun.castShadow = renderer.shadowMap.enabled;
     const s = sun.shadow;
-    s.mapSize.setScalar(quality === 'high' ? 2048 : 1024);
+    s.mapSize.setScalar(tier.shadowSize);
     this.sun = sun;
-    s.radius = quality === 'high' ? 7 : 4;
+    s.radius = tier.shadowRadius;
     s.blurSamples = 16;
     s.bias = -0.0005;
     s.normalBias = 0.02;
@@ -127,7 +168,7 @@ export class Stage {
 
     // Transparent pages still get a soft contact shadow under the build.
     if (transparent) {
-      const catcher = new THREE.Mesh(new THREE.CircleGeometry(400, 64), new THREE.ShadowMaterial({ opacity: 0.16 }));
+      const catcher = new THREE.Mesh(new THREE.CircleGeometry(400, 48), new THREE.ShadowMaterial({ opacity: 0.16 }));
       catcher.rotation.x = -Math.PI / 2;
       catcher.position.y = -PLATE_HEIGHT * 0.8;
       catcher.receiveShadow = true;
@@ -138,8 +179,9 @@ export class Stage {
     // Infinite white floor that melts into the background.
     if (!transparent) {
       const floor = new THREE.Mesh(
-        new THREE.CircleGeometry(400, 64),
-        new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95 }),
+        new THREE.CircleGeometry(400, 48),
+        // Lambert: a near-matte floor that covers most of the screen doesn't need full PBR.
+        new THREE.MeshLambertMaterial({ color: '#ffffff' }),
       );
       floor.rotation.x = -Math.PI / 2;
       floor.position.y = -PLATE_HEIGHT * 0.8;
@@ -169,22 +211,124 @@ export class Stage {
     this.setGridSize(size);
 
     this._onFrame = new Set();
+    this._onQuality = new Set();
     this._resize = this._resize.bind(this);
     this._ro = new ResizeObserver(this._resize);
     this._ro.observe(container);
     this._resize();
+    this._minFrameMs = tier.fps ? 1000 / tier.fps - 2 : 0;
+    this._lastRender = -Infinity;
     this._loop = (t) => {
+      if (this._minFrameMs && t - this._lastRender < this._minFrameMs) return; // fps cap
+      this._govern(t);
+      this._lastRender = t;
       for (const fn of this._onFrame) fn(t);
       this.controls?.update();
       renderer.render(scene, this.camera);
+      if (this._stopAfterFrame) { this._stopAfterFrame = false; this.setActive(false); }
     };
     this.setActive(true);
   }
 
   /** Start / stop rendering (e.g. while scrolled out of view). */
   setActive(on) {
+    if (on && this.idle) on = false; // nothing would change on screen
     this.active = !!on;
+    this._lastRender = -Infinity;
+    this._gov = null; // frame timings across a pause are meaningless
     this.renderer.setAnimationLoop(this.active ? this._loop : null);
+  }
+
+  /**
+   * Nothing on screen will change (finished build, still camera): render one last frame, then
+   * stop the loop until setIdle(false). Saves the battery of a phone sitting on a page.
+   */
+  setIdle(on) {
+    on = !!on;
+    if (on === !!this.idle) return;
+    this.idle = on;
+    if (on) this._stopAfterFrame = true;
+    else this.setActive(true);
+  }
+
+  /**
+   * Switch graphics quality live: auto | low | medium | high. Resolution, shadows, frame cap and
+   * the baseplate follow at once; listeners added with onQualityChange rebuild their own meshes
+   * (brick detail and materials). Antialiasing stays as the page started.
+   */
+  setQuality(quality) {
+    if (!QUALITY_OPTIONS.includes(quality)) quality = 'auto';
+    const tierName = TIERS[quality] ? quality : detectQuality();
+    this.qualitySetting = quality;
+    this.adaptive = quality === 'auto';
+    const changed = tierName !== this.quality;
+    const tier = this.tier = TIERS[tierName];
+    this.quality = tierName;
+    const r = this.renderer;
+    this.maxDpr = Math.min(window.devicePixelRatio || 1, tier.dpr);
+    this.minDpr = Math.min(this.maxDpr, tier.minDpr);
+    r.setPixelRatio(this.maxDpr);
+    this._minFrameMs = tier.fps ? 1000 / tier.fps - 2 : 0;
+    this._gov = null;
+    this._slowAt = undefined;
+    const s = this.sun.shadow;
+    if (s.mapSize.x !== tier.shadowSize) { s.mapSize.setScalar(tier.shadowSize); s.map?.dispose(); s.map = null; }
+    s.radius = tier.shadowRadius;
+    if (r.shadowMap.enabled !== tier.shadows) {
+      r.shadowMap.enabled = tier.shadows;
+      this.sun.castShadow = tier.shadows;
+      this.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
+    }
+    if (changed) {
+      this.setGridSize(this.size); // rebuilds the baseplate at the new detail
+      for (const fn of this._onQuality) fn(tierName);
+    }
+    this.invalidateShadows();
+    this._resize();
+    if (this.idle) { this.idle = false; this.setActive(true); this._stopAfterFrame = true; this.idle = true; }
+  }
+
+  /** Called with the new tier name after setQuality changes it. Returns an unsubscribe function. */
+  onQualityChange(fn) { this._onQuality.add(fn); return () => this._onQuality.delete(fn); }
+
+  /** Redraw the shadow map on the next frame (with manualShadows). */
+  invalidateShadows() { this.renderer.shadowMap.needsUpdate = true; }
+
+  /**
+   * Adaptive quality (auto tier only): every ~1.5 s look at the average frame time. Too slow:
+   * lower the resolution in steps, and once at the floor drop shadows. Plenty of headroom: step
+   * the resolution back up (never above the tier's cap). The thresholds have a wide gap so it
+   * settles instead of see-sawing.
+   */
+  _govern(t) {
+    if (!this.adaptive) return;
+    const g = this._gov || (this._gov = { start: t, last: t, frames: 0, sum: 0 });
+    const dt = t - g.last;
+    g.last = t;
+    if (dt <= 0 || dt > 250) return; // first frame, or a hitch from a tab switch
+    g.frames++;
+    g.sum += dt;
+    if (t - g.start < 1500 || g.frames < 20) return;
+    const avg = g.sum / g.frames;
+    this._gov = { start: t, last: t, frames: 0, sum: 0 };
+    this.fps = Math.round(1000 / avg);
+    const r = this.renderer, dpr = r.getPixelRatio();
+    const target = this._minFrameMs ? 1000 / 26 : 1000 / 48;   // slower than ~48 fps (26 when capped at 30)
+    const roomy = this._minFrameMs ? 0 : 1000 / 58;            // only grow back when solidly at 60
+    if (avg > target) {
+      if (dpr > this.minDpr + 0.01) {
+        r.setPixelRatio(Math.max(this.minDpr, dpr * 0.8));
+        this._resize();
+      } else if (r.shadowMap.enabled) {
+        r.shadowMap.enabled = false; // last resort: one shader recompile, then much cheaper frames
+        this.sun.castShadow = false;
+        this.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
+      }
+      this._slowAt = t;
+    } else if (avg < roomy && dpr < this.maxDpr - 0.01 && t - (this._slowAt ?? -Infinity) > 6000) {
+      r.setPixelRatio(Math.min(this.maxDpr, dpr * 1.15));
+      this._resize();
+    }
   }
 
   /**
@@ -217,6 +361,7 @@ export class Stage {
     this.size = size;
     this.baseplate = makeBaseplate(size, this.quality);
     this.scene.add(this.baseplate);
+    this.invalidateShadows();
     // Shadow camera covers the plate (sharpness drops on huge plates: the map size is fixed).
     const sc = this.sun.shadow.camera;
     const half = size / 2 + 6;
@@ -252,7 +397,7 @@ export class Stage {
       const vHalf = THREE.MathUtils.degToRad(this.camera.fov / 2);
       const hHalf = Math.atan(Math.tan(vHalf) * aspect);
       const dist = (radius * padding) / Math.sin(Math.min(vHalf, hHalf));
-      const dir = new THREE.Vector3();
+      const dir = _dir;
       if (this._fitted) dir.subVectors(this.camera.position, this.target).normalize();
       else {
         const az = THREE.MathUtils.degToRad(azimuth), el = THREE.MathUtils.degToRad(elevation);

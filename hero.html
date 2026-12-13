@@ -43,6 +43,13 @@
       <button data-bg="transparent">Transparent background</button>
       <button data-act="restart">Replay</button>
     </div>
+    <p>Graphics quality (the <code>quality</code> attribute, switches live):</p>
+    <div class="tbar">
+      <button data-quality="auto">Auto</button>
+      <button data-quality="low">Performance</button>
+      <button data-quality="medium">Medium</button>
+      <button data-quality="high">High</button>
+    </div>
     <p>Scroll down and back up: the hero stops rendering while it is off screen.</p>
   </main>
 
@@ -102,9 +109,10 @@
     showSnippet(seed);
     window.addEventListener('hashchange', async () => { const s = await seedFromPage(); hero.setAttribute('seed', s); showSnippet(s); });
 
-    document.querySelector('.tbar').addEventListener('click', (e) => {
-      const b = e.target.closest('button');
+    document.querySelector('main').addEventListener('click', (e) => {
+      const b = e.target.closest('.tbar button');
       if (!b) return;
+      if (b.dataset.quality) hero.setAttribute('quality', b.dataset.quality);
       if (b.dataset.act === 'restart') hero.restart();
       if (b.dataset.bg) {
         // background is read when the hero starts, so swap in a fresh element.
