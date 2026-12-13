@@ -5,7 +5,8 @@ import { createUI } from './builder/ui.js';
 // Start at the saved graphics quality so the renderer is made with the right settings.
 let quality = 'auto';
 try { quality = JSON.parse(localStorage.getItem('brick-builder:prefs') || '{}').quality || 'auto'; } catch { /* ignore */ }
-const stage = new Stage(document.getElementById('stage'), { quality });
+// Static shadows + render on demand: the builder redraws only when something changes.
+const stage = new Stage(document.getElementById('stage'), { quality, manualShadows: true, onDemand: true });
 const builder = new Builder(stage);
 const ui = createUI(document.getElementById('ui'), builder);
 

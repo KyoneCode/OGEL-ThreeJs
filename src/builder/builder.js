@@ -6,6 +6,35 @@ import { normalizeBuild, LIMITS } from '../core/seed.js';
 import { QUALITY_OPTIONS } from '../core/stage.js';
 import { sound } from './sound.js';
 
+/*
+ * Pointer hit-testing uses each brick's box instead of its full rounded, studded mesh (thousands
+ * of triangles per brick). The box is the brick body without studs, so a ray over a stud lands on
+ * the top face right below it: same cell, same placement, a fraction of the cost.
+ */
+const _hitInv = new THREE.Matrix4();
+const _hitRay = new THREE.Ray();
+const _hitPoint = new THREE.Vector3();
+function boxRaycast(raycaster, intersects) {
+  const box = this.userData.hitBox;
+  _hitInv.copy(this.matrixWorld).invert();
+  _hitRay.copy(raycaster.ray).applyMatrix4(_hitInv);
+  const local = _hitRay.intersectBox(box, _hitPoint);
+  if (!local) return;
+  // Which face was hit (local space): the axis where the point sits on the box's min or max.
+  const normal = new THREE.Vector3();
+  const eps = 1e-4;
+  if (Math.abs(local.y - box.max.y) < eps) normal.set(0, 1, 0);
+  else if (Math.abs(local.y - box.min.y) < eps) normal.set(0, -1, 0);
+  else if (Math.abs(local.x - box.min.x) < eps) normal.set(-1, 0, 0);
+  else if (Math.abs(local.x - box.max.x) < eps) normal.set(1, 0, 0);
+  else if (Math.abs(local.z - box.min.z) < eps) normal.set(0, 0, -1);
+  else normal.set(0, 0, 1);
+  const point = local.clone().applyMatrix4(this.matrixWorld);
+  const distance = raycaster.ray.origin.distanceTo(point);
+  if (distance < raycaster.near || distance > raycaster.far) return;
+  intersects.push({ distance, point, object: this, face: { normal } });
+}
+
 const CLICK_SLOP = 6;                      // px a pointer may move and still count as a tap
 const STORAGE_KEY = 'brick-builder:autosave';
 const HISTORY_BYTES = 20 * 1024 * 1024;   // undo history memory budget (~20 MB of snapshots)
@@ -136,6 +165,7 @@ export class Builder extends EventTarget {
     if (size !== this.size) {
       for (const b of this.bricks) this.group.remove(b.mesh);
       this.bricks = [];
+      this.stage.invalidateShadows();
       this.size = size;
       this.stage.setGridSize(size);
       this.history = [];
@@ -153,6 +183,7 @@ export class Builder extends EventTarget {
     this.unpick(false);
     for (const b of this.bricks) this.group.remove(b.mesh);
     this.bricks = [];
+    this.stage.invalidateShadows(); // Clear, undo/redo, load: the old bricks' shadows must go too
     for (const b of list) this._addBrick({ ...b }, false);
     this._changed();
   }
@@ -414,6 +445,8 @@ export class Builder extends EventTarget {
     mesh.receiveShadow = true;
     mesh.position.set(b.x - this.half, b.y * PLATE_HEIGHT, b.z - this.half);
     mesh.userData.brick = b;
+    mesh.userData.hitBox = new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(f.w, type.h * PLATE_HEIGHT, f.d));
+    mesh.raycast = boxRaycast;
     return mesh;
   }
 
@@ -422,6 +455,7 @@ export class Builder extends EventTarget {
     if (animate) b.mesh.userData.drop = { from: b.mesh.position.y + 0.9, start: performance.now() };
     this.group.add(b.mesh);
     this.bricks.push(b);
+    this.stage.invalidateShadows();
     return b;
   }
 
@@ -429,6 +463,7 @@ export class Builder extends EventTarget {
     if (this.pickedGroup.includes(b)) this.unpick(false);
     this.group.remove(b.mesh);
     this.bricks.splice(this.bricks.indexOf(b), 1);
+    this.stage.invalidateShadows();
   }
 
   /** Replace a brick's mesh after its type, color or rotation changed. */
@@ -442,11 +477,13 @@ export class Builder extends EventTarget {
     if (old.userData.drop) b.mesh.userData.drop = old.userData.drop;
     this.group.add(b.mesh);
     this.group.remove(old);
+    this.stage.invalidateShadows();
     if (lifted) this._applyPickVisuals(b, b === this.picked);
   }
 
   _animate() {
     const now = performance.now();
+    let moving = false;
     for (const b of this.bricks) {
       const m = b.mesh;
       const base = b.y * PLATE_HEIGHT;
@@ -457,6 +494,7 @@ export class Builder extends EventTarget {
         const e = 1 - Math.pow(1 - k, 3);
         const lift = FLOAT_HEIGHT * e + Math.sin((now - p.start) / 420) * 0.06 * e;
         m.position.y = p.from + (base + lift - p.from) * e;
+        moving = true;
         continue;
       }
       const d = m.userData.drop;
@@ -465,7 +503,10 @@ export class Builder extends EventTarget {
       const e = 1 - Math.pow(1 - k, 3);
       m.position.y = d.from + (base - d.from) * e;
       if (k >= 1) { m.position.y = base; delete m.userData.drop; }
+      moving = true;
     }
+    // Bricks in motion: redraw this frame, shadows included (static shadows otherwise).
+    if (moving) this.stage.invalidateShadows();
   }
 
   /* ------------------------------------------------------------ selection */
@@ -683,6 +724,15 @@ export class Builder extends EventTarget {
 
   _bind() {
     const el = this.stage.renderer.domElement;
+    // Render on demand: any input or change to the build may change the picture (ghost, hover box,
+    // cursor-driven previews, new bricks), so draw a fresh frame for it.
+    const redraw = () => this.stage.requestRender();
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'keydown', 'keyup']) {
+      window.addEventListener(type, redraw, { capture: true, passive: true });
+    }
+    for (const type of ['change', 'select', 'dragstart', 'dragend']) this.addEventListener(type, redraw);
+    // Any change to the build: redraw the (static) shadows as well, whatever path made it.
+    this.addEventListener('change', () => this.stage.invalidateShadows());
     // Capture phase so we run before OrbitControls and can stop it from orbiting.
     el.addEventListener('pointerdown', (e) => this._down(e), { capture: true });
     window.addEventListener('pointermove', (e) => this._move(e));

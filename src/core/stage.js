@@ -143,8 +143,12 @@ export class Stage {
    * manualShadows: the caller redraws the shadow map with invalidateShadows() only when something
    * moved (the light never moves, so an orbiting camera doesn't need new shadows).
    */
-  constructor(container, { quality = 'auto', transparent = false, controls = true, size = GRID_SIZE, manualShadows = false, maxFps = 0 } = {}) {
+  constructor(container, { quality = 'auto', transparent = false, controls = true, size = GRID_SIZE, manualShadows = false, maxFps = 0, onDemand = false } = {}) {
     this.container = container;
+    // onDemand: draw a frame only after requestRender() (or while the camera glides); an idle
+    // page then costs no GPU time at all. Whoever changes the scene must call requestRender().
+    this.onDemand = onDemand;
+    this._needsRender = true;
     if (!QUALITY_OPTIONS.includes(quality)) quality = 'auto';
     this.qualitySetting = quality;
     this.adaptive = quality === 'auto';
@@ -245,11 +249,16 @@ export class Stage {
     this._lastRender = -Infinity;
     this._loop = (t) => {
       if (this._minFrameMs && t - this._lastRender < this._minFrameMs) return; // fps cap
+      for (const fn of this._onFrame) fn(t);
+      if (this.controls?.update()) this._needsRender = true; // camera still moving (drag or damping)
+      this._updateFakeShadow(t);
+      if (this.onDemand && !this._needsRender) {
+        if (this._gov) this._gov.last = -Infinity; // a pause, not a slow frame
+        return;
+      }
+      this._needsRender = false;
       this._govern(t);
       this._lastRender = t;
-      for (const fn of this._onFrame) fn(t);
-      this._updateFakeShadow(t);
-      this.controls?.update();
       renderer.render(scene, this.camera);
       if (this._stopAfterFrame) { this._stopAfterFrame = false; this.setActive(false); }
     };
@@ -322,6 +331,7 @@ export class Stage {
     this.maxFps = fps > 0 ? Math.max(1, fps) : 0;
     this._minFrameMs = this.maxFps ? 1000 / this.maxFps - 2 : 0;
     this._gov = null;
+    this._needsRender = true;
   }
 
   /** Called with the new tier name after setQuality changes it. Returns an unsubscribe function. */
@@ -372,7 +382,8 @@ export class Stage {
     fakeShadowUniforms.fsOn.value = on ? 1 : 0;
     fakeShadowUniforms.fsMap.value = f.tex;
     fakeShadowUniforms.fsXform.value = f.xform;
-    if (!on || !this._fakeDirty || t - (f.at ?? -1e9) < 120) return;
+    if (!on || !this._fakeDirty) return;
+    if (t - (f.at ?? -1e9) < 120) { this._needsRender = true; return; } // throttled: come back next frame
     this._fakeDirty = false;
     f.at = t;
     const { n, res } = f;
@@ -408,7 +419,10 @@ export class Stage {
   }
 
   /** Redraw the shadow map on the next frame (with manualShadows). */
-  invalidateShadows() { this.renderer.shadowMap.needsUpdate = true; }
+  invalidateShadows() { this.renderer.shadowMap.needsUpdate = true; this._needsRender = true; }
+
+  /** Draw the next frame (with onDemand; harmless otherwise). */
+  requestRender() { this._needsRender = true; }
 
   /**
    * Adaptive quality (auto tier only): every ~1.5 s look at the average frame time. Too slow:
@@ -498,6 +512,7 @@ export class Stage {
 
   /** Keep the whole baseplate in view on any aspect ratio (portrait phones too). */
   _resize() {
+    this._needsRender = true;
     const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h, false);
     this.renderer.domElement.style.width = '100%';
