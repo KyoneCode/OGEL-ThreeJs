@@ -184,6 +184,7 @@ export class Builder extends EventTarget {
     for (const b of this.bricks) this.group.remove(b.mesh);
     this.bricks = [];
     this.stage.invalidateShadows(); // Clear, undo/redo, load: the old bricks' shadows must go too
+    this.stage.invalidateFakeShadow();
     for (const b of list) this._addBrick({ ...b }, false);
     this._changed();
   }
@@ -357,24 +358,11 @@ export class Builder extends EventTarget {
     return [root, ...[...set].slice(1).sort((a, b) => a.y - b.y)];
   }
 
-  /** Highest occupied level over a footprint (bricks stack on whatever is tallest below). */
-  topAt(x0, z0, w, d, ignore = null) {
-    let top = 0;
-    for (const b of this.bricks) {
-      if (ignore?.has(b)) continue;
-      const f = footprint(BRICK_TYPES[b.t], b.r);
-      if (b.x < x0 + w && b.x + f.w > x0 && b.z < z0 + d && b.z + f.d > z0) {
-        top = Math.max(top, b.y + BRICK_TYPES[b.t].h);
-      }
-    }
-    return top;
-  }
-
   /**
-   * Where a set of items lands if its root is dropped at world point (px, pz):
-   * kept on the plate, and dropped until any of its bricks touches something.
+   * Grid x/z for a group whose root is centered at world point (px, pz), clamped so the whole
+   * group stays on the plate; null when the group is bigger than the plate.
    */
-  placementAt(items, px, pz, ignore = null) {
+  _fitXZ(items, px, pz) {
     const rootF = footprint(BRICK_TYPES[items[0].t], items[0].r);
     let minX = 0, maxX = 0, minZ = 0, maxZ = 0;
     for (const it of items) {
@@ -382,16 +370,68 @@ export class Builder extends EventTarget {
       minX = Math.min(minX, it.dx); maxX = Math.max(maxX, it.dx + f.w);
       minZ = Math.min(minZ, it.dz); maxZ = Math.max(maxZ, it.dz + f.d);
     }
-    if (maxX - minX > this.size || maxZ - minZ > this.size) return { valid: false };
-    const x = THREE.MathUtils.clamp(Math.round(px + this.half - rootF.w / 2), -minX, this.size - maxX);
-    const z = THREE.MathUtils.clamp(Math.round(pz + this.half - rootF.d / 2), -minZ, this.size - maxZ);
-    let y = 0, top = 0;
+    if (maxX - minX > this.size || maxZ - minZ > this.size) return null;
+    return {
+      x: THREE.MathUtils.clamp(Math.round(px + this.half - rootF.w / 2), -minX, this.size - maxX),
+      z: THREE.MathUtils.clamp(Math.round(pz + this.half - rootF.d / 2), -minZ, this.size - maxZ),
+    };
+  }
+
+  /**
+   * Does any item, with its root at grid (x, y, z), share space with a placed brick (other than
+   * those in ignore)? Footprints must overlap and so must the vertical ranges [y, y + h); bricks
+   * that only touch faces don't collide. O(items x bricks), no allocations.
+   */
+  _collides(items, x, y, z, ignore = null) {
     for (const it of items) {
-      const f = footprint(BRICK_TYPES[it.t], it.r);
-      y = Math.max(y, this.topAt(x + it.dx, z + it.dz, f.w, f.d, ignore) - it.dy);
+      const t = BRICK_TYPES[it.t], f = footprint(t, it.r);
+      const ix = x + it.dx, iy = y + it.dy, iz = z + it.dz;
+      for (const b of this.bricks) {
+        if (ignore?.has(b)) continue;
+        const bt = BRICK_TYPES[b.t], bf = footprint(bt, b.r);
+        if (ix < b.x + bf.w && ix + f.w > b.x && iz < b.z + bf.d && iz + f.d > b.z &&
+            iy < b.y + bt.h && iy + t.h > b.y) return true;
+      }
     }
-    for (const it of items) top = Math.max(top, y + it.dy + BRICK_TYPES[it.t].h);
-    return { x, z, y, valid: top <= MAX_LEVEL };
+    return false;
+  }
+
+  /** Is the group's top within MAX_LEVEL with its root at level y? */
+  _fitsHeight(items, y) {
+    for (const it of items) if (y + it.dy + BRICK_TYPES[it.t].h > MAX_LEVEL) return false;
+    return true;
+  }
+
+  /**
+   * Where a group lands when its root is aimed at world point (px, pz) on surface `level` (plate
+   * units, from _aim): the root's bottom starts at `level`, then the group settles down (never up)
+   * until one of its bricks rests on the plate or on a brick that isn't moving.
+   * Returns { x, y, z, valid: true }, or { x, y, z, valid: false, blocked: true } when it collides
+   * there or gets too tall (so the ghost can show red), or { valid: false } when the group is
+   * bigger than the plate.
+   */
+  placementAt(items, px, pz, level = 0, ignore = null) {
+    const xz = this._fitXZ(items, px, pz);
+    if (!xz) return { valid: false };
+    const { x, z } = xz;
+    if (this._collides(items, x, level, z, ignore)) return { x, y: level, z, valid: false, blocked: true };
+    // Settle: the highest support under any item, measured from its bottom. Since the start spot is
+    // free, nothing can be crossed on the way down (any brick in the way would be that support).
+    let y = 0;
+    for (const it of items) {
+      const t = BRICK_TYPES[it.t], f = footprint(t, it.r);
+      const ix = x + it.dx, iz = z + it.dz, bottom = level + it.dy;
+      let support = 0;
+      for (const b of this.bricks) {
+        if (ignore?.has(b)) continue;
+        const bt = BRICK_TYPES[b.t], bf = footprint(bt, b.r);
+        const top = b.y + bt.h;
+        if (top <= bottom && top > support && ix < b.x + bf.w && ix + f.w > b.x && iz < b.z + bf.d && iz + f.d > b.z) support = top;
+      }
+      y = Math.max(y, support - it.dy);
+    }
+    if (!this._fitsHeight(items, y)) return { x, y, z, valid: false, blocked: true };
+    return { x, y, z, valid: true };
   }
 
   _itemsFor(group) {
@@ -456,6 +496,7 @@ export class Builder extends EventTarget {
     this.group.add(b.mesh);
     this.bricks.push(b);
     this.stage.invalidateShadows();
+    this.stage.invalidateFakeShadow();
     return b;
   }
 
@@ -464,6 +505,7 @@ export class Builder extends EventTarget {
     this.group.remove(b.mesh);
     this.bricks.splice(this.bricks.indexOf(b), 1);
     this.stage.invalidateShadows();
+    this.stage.invalidateFakeShadow(); // e.g. lifted for a drag: its fake shadow must go now
   }
 
   /** Replace a brick's mesh after its type, color or rotation changed. */
@@ -574,8 +616,11 @@ export class Builder extends EventTarget {
     const items = rotateItems(this._itemsFor(group));
     const before = footprint(BRICK_TYPES[root.t], root.r);
     const cx = root.x + before.w / 2 - this.half, cz = root.z + before.d / 2 - this.half;
-    const pl = this.placementAt(items, cx, cz, new Set(group));
-    if (!pl.valid) return;
+    // Turn in place: same center, root at its current height, no settling. If the turned group
+    // would hit a brick or leave the plate, nothing happens (and no undo step is recorded).
+    const xz = this._fitXZ(items, cx, cz);
+    if (!xz || this._collides(items, xz.x, root.y, xz.z, new Set(group)) || !this._fitsHeight(items, root.y)) return;
+    const pl = { x: xz.x, y: root.y, z: xz.z };
     this._record();
     for (const it of items) {
       const b = it.original;
@@ -602,7 +647,11 @@ export class Builder extends EventTarget {
     return hit ? hit.object.userData.brick : null;
   }
 
-  /** World x/z the pointer is aiming at for a footprint of size f, or null when off the stage. */
+  /**
+   * What the pointer is aiming at for a footprint of size f: world x/z plus the surface `level`
+   * (plate units) a brick placed there starts from, or null when off the stage.
+   * Top of a brick: its top. Side of a brick: beside it, at its height. Plate or ground: 0.
+   */
   _aim(clientX, clientY, f) {
     this._setNdc(clientX, clientY);
     const targets = [...this.group.children, ...this.stage.baseplate.userData.pickables];
@@ -610,16 +659,16 @@ export class Builder extends EventTarget {
     if (hit) {
       const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
       const p = hit.point;
-      if (Math.abs(n.y) < 0.5) {
-        // Side of a brick: put the new one next to it, not on top.
-        return { x: p.x + n.x * (f.w / 2 + 0.01), z: p.z + n.z * (f.d / 2 + 0.01) };
-      }
-      return { x: p.x, z: p.z };
+      const brick = hit.object.userData.brick;
+      if (!brick) return { x: p.x, z: p.z, level: 0 }; // the baseplate
+      if (n.y > 0.5) return { x: p.x, z: p.z, level: brick.y + BRICK_TYPES[brick.t].h };
+      // Side of a brick (the camera never sees a bottom face): next to it, at its height.
+      return { x: p.x + n.x * (f.w / 2 + 0.01), z: p.z + n.z * (f.d / 2 + 0.01), level: brick.y };
     }
     const p = new THREE.Vector3();
     if (!this.raycaster.ray.intersectPlane(this.groundPlane, p)) return null;
     if (Math.abs(p.x) > this.half + 3 || Math.abs(p.z) > this.half + 3) return null;
-    return { x: p.x, z: p.z };
+    return { x: p.x, z: p.z, level: 0 };
   }
 
   /* ------------------------------------------------------------ ghost */
@@ -653,8 +702,20 @@ export class Builder extends EventTarget {
       const m = new THREE.Mesh(this._geo(f.w, f.d, type.h), this._ghostMaterial(it.c));
       m.position.set(it.dx, it.dy * PLATE_HEIGHT, it.dz);
       m.renderOrder = 10;
+      m.userData.color = it.c;
       this.ghost.add(m);
     }
+    this._ghostBlocked = false;
+  }
+
+  /** Red ghost when the spot is blocked: swap materials only (no geometry rebuild). */
+  _setGhostBlocked(blocked) {
+    if (blocked === !!this._ghostBlocked) return;
+    this._ghostBlocked = blocked;
+    if (blocked && !this._blockedMat) {
+      this._blockedMat = new THREE.MeshStandardMaterial({ color: 0xff3b30, transparent: true, opacity: 0.45, depthWrite: false, roughness: 0.4 });
+    }
+    for (const m of this.ghost.children) m.material = blocked ? this._blockedMat : this._ghostMaterial(m.userData.color);
   }
 
   _refreshGhost() {
@@ -668,10 +729,11 @@ export class Builder extends EventTarget {
     const rootF = footprint(BRICK_TYPES[items[0].t], items[0].r);
     const aim = this._aim(clientX, clientY, rootF);
     if (!aim) return hide();
-    const pl = this.placementAt(items, aim.x, aim.z);
+    const pl = this.placementAt(items, aim.x, aim.z, aim.level);
     this.ghostPlacement = pl.valid ? pl : null;
-    this.ghost.visible = pl.valid;
-    if (pl.valid) this.ghost.position.set(pl.x - this.half, pl.y * PLATE_HEIGHT + 0.004, pl.z - this.half);
+    this.ghost.visible = pl.valid || !!pl.blocked;
+    this._setGhostBlocked(!!pl.blocked);
+    if (this.ghost.visible) this.ghost.position.set(pl.x - this.half, pl.y * PLATE_HEIGHT + 0.004, pl.z - this.half);
   }
 
   _updateHover(clientX, clientY) {
