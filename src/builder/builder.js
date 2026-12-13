@@ -750,9 +750,11 @@ export class Builder extends EventTarget {
 
   /** Lift the grabbed brick and everything stacked on it off the plate; they become the ghost. */
   _startMove(d) {
-    const root = d.target;
-    const wasPicked = this.pickedGroup.includes(root);
-    const group = wasPicked ? [root, ...this.pickedGroup.filter((b) => b !== root)] : this.stackAbove(root);
+    // Grabbing any brick of the selected stack moves the whole stack, anchored on its bottom brick
+    // (anchoring on a brick in the middle used to leave the bricks below it behind).
+    const wasPicked = this.pickedGroup.includes(d.target);
+    const root = wasPicked ? this.picked : d.target;
+    const group = wasPicked ? [...this.pickedGroup] : this.stackAbove(root);
     const items = this._itemsFor(group);
     this.unpick(false);
     this._record();
