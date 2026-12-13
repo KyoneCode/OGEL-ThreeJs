@@ -66,7 +66,11 @@ export function createSharePanel(root, builder, button) {
   panel.querySelector('[data-act="hero"]').addEventListener('click', () => {
     if (!out.value) return;
     const url = new URL('hero.html', location.href);
-    url.hash = `seed=${out.value}`;
+    // Carry the builder's graphics settings over, so the preview (and its snippet) match them.
+    const hash = new URLSearchParams({ seed: out.value });
+    if (builder.quality && builder.quality !== 'auto') hash.set('quality', builder.quality);
+    if (builder.maxFps) hash.set('fps', builder.maxFps);
+    url.hash = hash.toString();
     window.open(url.href, '_blank', 'noopener');
   });
 

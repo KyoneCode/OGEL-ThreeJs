@@ -21,6 +21,7 @@
     .tbar { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
     .tbar button { padding: 8px 14px; border: 1px solid #c9ccd1; border-radius: 9px; background: #fff; font: inherit; cursor: pointer; }
     .tbar button:hover { background: #eef0f3; }
+    .tbar button.on { background: #1d232b; border-color: #1d232b; color: #fff; }
   </style>
 </head>
 <body>
@@ -49,6 +50,8 @@
       <button data-quality="low">Performance</button>
       <button data-quality="medium">Medium</button>
       <button data-quality="high">High</button>
+      <button data-fps="30">Limit 30 fps</button>
+      <button data-fps="">No fps limit</button>
     </div>
     <p>Scroll down and back up: the hero stops rendering while it is off screen.</p>
   </main>
@@ -89,13 +92,30 @@
       return fromHash || encodeSeed(sampleHouse());
     }
 
-    function showSnippet(seed) {
+    // The snippet mirrors the preview: whatever is chosen below ends up in the code to copy.
+    function showSnippet() {
+      const attr = (name) => hero.getAttribute(name);
+      const lines = [`seed="${attr('seed') || ''}"`, 'loop orbit="6"', `quality="${attr('quality') || 'auto'}"`];
+      if (attr('max-fps')) lines.push(`max-fps="${attr('max-fps')}"`);
+      if (attr('background') === 'transparent') lines.push('background="transparent"');
       document.getElementById('snippet').textContent =
 `<script type="module" src="https://cdn.jsdelivr.net/npm/brick-builder@0.1/dist/brick-hero.standalone.js"><\/script>
 
-<brick-hero seed="${seed}"
-            loop orbit="6"
+<brick-hero ${lines.join('\n            ')}
             style="position:absolute; inset:0"></brick-hero>`;
+      // Highlight the active choices.
+      const q = attr('quality') || 'auto', fps = attr('max-fps') || '', bg = attr('background') || 'studio';
+      document.querySelectorAll('[data-quality]').forEach((b) => b.classList.toggle('on', b.dataset.quality === q));
+      document.querySelectorAll('[data-fps]').forEach((b) => b.classList.toggle('on', b.dataset.fps === fps));
+      document.querySelectorAll('[data-bg]').forEach((b) => b.classList.toggle('on', b.dataset.bg === bg));
+    }
+
+    // Graphics settings from the URL hash (the builder's "Preview as hero" passes its own).
+    function settingsFromHash() {
+      const h = new URLSearchParams(location.hash.slice(1));
+      const q = h.get('quality'), fps = h.get('fps');
+      if (['auto', 'low', 'medium', 'high'].includes(q)) hero.setAttribute('quality', q); else hero.removeAttribute('quality');
+      if (fps === '30') hero.setAttribute('max-fps', '30'); else hero.removeAttribute('max-fps');
     }
 
     const wire = (h) => {
@@ -104,15 +124,16 @@
     };
     wire(hero);
 
-    const seed = await seedFromPage();
-    hero.setAttribute('seed', seed);
-    showSnippet(seed);
-    window.addEventListener('hashchange', async () => { const s = await seedFromPage(); hero.setAttribute('seed', s); showSnippet(s); });
+    settingsFromHash();
+    hero.setAttribute('seed', await seedFromPage());
+    showSnippet();
+    window.addEventListener('hashchange', async () => { settingsFromHash(); hero.setAttribute('seed', await seedFromPage()); showSnippet(); });
 
     document.querySelector('main').addEventListener('click', (e) => {
       const b = e.target.closest('.tbar button');
       if (!b) return;
       if (b.dataset.quality) hero.setAttribute('quality', b.dataset.quality);
+      if ('fps' in b.dataset) b.dataset.fps ? hero.setAttribute('max-fps', b.dataset.fps) : hero.removeAttribute('max-fps');
       if (b.dataset.act === 'restart') hero.restart();
       if (b.dataset.bg) {
         // background is read when the hero starts, so swap in a fresh element.
@@ -123,6 +144,7 @@
         hero.replaceWith(fresh);
         hero = fresh;
       }
+      showSnippet();
     });
   </script>
 </body>

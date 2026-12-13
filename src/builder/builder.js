@@ -101,8 +101,10 @@ export class Builder extends EventTarget {
     this.trashEl = null;       // element that deletes bricks dropped on it (set by UI)
 
     this.quality = 'auto';
+    this.maxFps = 0;
     this._loadPrefs();
     if (this.quality !== stage.qualitySetting) stage.setQuality(this.quality);
+    stage.setMaxFps(this.maxFps);
     stage.onQualityChange(() => this._refreshDetail());
     this._bind();
     this._load();
@@ -375,6 +377,14 @@ export class Builder extends EventTarget {
     this.quality = this.stage.qualitySetting;
     this._savePrefs();
     this._emit('select'); // refreshes the settings UI;
+  }
+
+  /** Frame-rate cap: 30 or 0 (none). Saved with the other preferences. */
+  setMaxFps(fps) {
+    this.maxFps = fps === 30 ? 30 : 0;
+    this.stage.setMaxFps(this.maxFps);
+    this._savePrefs();
+    this._emit('select');
   }
 
   /** After a quality change: swap every brick (and the preview) to the new detail and material. */
@@ -895,7 +905,7 @@ export class Builder extends EventTarget {
   }
 
   _savePrefs() {
-    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ controlMode: this.controlMode, cameraMode: this.cameraMode, showOutline: this.showOutline, quality: this.quality })); } catch { /* ignore */ }
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ controlMode: this.controlMode, cameraMode: this.cameraMode, showOutline: this.showOutline, quality: this.quality, maxFps: this.maxFps })); } catch { /* ignore */ }
   }
 
   _loadPrefs() {
@@ -905,6 +915,7 @@ export class Builder extends EventTarget {
       this.cameraMode = !!p.cameraMode;
       if (p.showOutline === false) this.showOutline = false;
       this.quality = QUALITY_OPTIONS.includes(p.quality) ? p.quality : 'auto';
+      this.maxFps = p.maxFps === 30 ? 30 : 0;
     } catch { /* ignore */ }
   }
 }

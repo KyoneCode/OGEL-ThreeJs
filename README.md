@@ -148,7 +148,8 @@ scrolls normally over it. Try it with **Share → Preview as hero**, or open `he
 | `frame` | `build` | `build` zooms to the bricks, `plate` shows the whole baseplate |
 | `background` | `studio` | `studio` (soft white room) or `transparent` (your page shows through) |
 | `baseplate` | shown | `hide` shows only the bricks |
-| `quality` | `auto` | `high`, `medium` or `low`. `auto` picks a tier from the device (phones get `medium`, weak phones `low`) and then lowers resolution, and if needed drops shadows, when the frame rate falls under ~48 fps. `low` is the performance mode (no shadows, 30 fps cap). Changing the attribute later switches live, so you can wire it to a graphics setting on your site: `hero.setAttribute('quality', 'low')` |
+| `quality` | `auto` | `high`, `medium` or `low`. `auto` picks a tier from the device (phones get `medium`, weak phones `low`) and then lowers resolution, and if needed drops shadows, when the frame rate falls under ~48 fps. `low` is the performance mode (no shadows, simpler bricks). Changing the attribute later switches live, so you can wire it to a graphics setting on your site: `hero.setAttribute('quality', 'low')` |
+| `max-fps` | none | Cap the frame rate, e.g. `30` to keep phones cool and save battery (camera moves less smoothly). Can be changed live |
 | `interactive` | off | let visitors drag to orbit and zoom |
 | `allow-heavy` | off | play seeds over the warning limits (plates over 1000×1000, over 20,000 bricks) |
 | `paused` | off | start paused |

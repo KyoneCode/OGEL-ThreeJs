@@ -9,12 +9,12 @@ const ROOM_COLOR = '#efefec';
 
 /**
  * Per-tier render settings. high = desktop look; medium = phones / small screens; low = weak
- * devices (no shadows, no MSAA, 30 fps cap). The auto tier also adapts at runtime (see _govern).
+ * devices (no shadows, no MSAA). A frame-rate cap is a separate option (maxFps / setMaxFps). The auto tier also adapts at runtime (see _govern).
  */
 export const TIERS = {
-  high:   { dpr: 2,    minDpr: 1,    antialias: true,  shadows: true,  shadowSize: 2048, shadowRadius: 7, studSegments: 20, plateStudSegments: 16, studBevel: 3, bevel: 3, lite: false, studShadows: true,  fps: 0 },
-  medium: { dpr: 1.5,  minDpr: 0.85, antialias: true,  shadows: true,  shadowSize: 1024, shadowRadius: 3, studSegments: 12, plateStudSegments: 10, studBevel: 2, bevel: 2, lite: true,  studShadows: false, fps: 0 },
-  low:    { dpr: 1,    minDpr: 0.75, antialias: false, shadows: false, shadowSize: 512,  shadowRadius: 2, studSegments: 8,  plateStudSegments: 6,  studBevel: 1, bevel: 1, lite: true,  studShadows: false, fps: 30 },
+  high:   { dpr: 2,    minDpr: 1,    antialias: true,  shadows: true,  shadowSize: 2048, shadowRadius: 7, studSegments: 20, plateStudSegments: 16, studBevel: 3, bevel: 3, lite: false, studShadows: true },
+  medium: { dpr: 1.5,  minDpr: 0.85, antialias: true,  shadows: true,  shadowSize: 1024, shadowRadius: 3, studSegments: 12, plateStudSegments: 10, studBevel: 2, bevel: 2, lite: true,  studShadows: false },
+  low:    { dpr: 1,    minDpr: 0.75, antialias: false, shadows: false, shadowSize: 512,  shadowRadius: 2, studSegments: 8,  plateStudSegments: 6,  studBevel: 1, bevel: 1, lite: true,  studShadows: false },
 };
 
 /** The choices offered to people, in order (labels are the UI's business). */
@@ -118,7 +118,7 @@ export class Stage {
    * manualShadows: the caller redraws the shadow map with invalidateShadows() only when something
    * moved (the light never moves, so an orbiting camera doesn't need new shadows).
    */
-  constructor(container, { quality = 'auto', transparent = false, controls = true, size = GRID_SIZE, manualShadows = false } = {}) {
+  constructor(container, { quality = 'auto', transparent = false, controls = true, size = GRID_SIZE, manualShadows = false, maxFps = 0 } = {}) {
     this.container = container;
     if (!QUALITY_OPTIONS.includes(quality)) quality = 'auto';
     this.qualitySetting = quality;
@@ -216,7 +216,7 @@ export class Stage {
     this._ro = new ResizeObserver(this._resize);
     this._ro.observe(container);
     this._resize();
-    this._minFrameMs = tier.fps ? 1000 / tier.fps - 2 : 0;
+    this.setMaxFps(maxFps);
     this._lastRender = -Infinity;
     this._loop = (t) => {
       if (this._minFrameMs && t - this._lastRender < this._minFrameMs) return; // fps cap
@@ -268,7 +268,6 @@ export class Stage {
     this.maxDpr = Math.min(window.devicePixelRatio || 1, tier.dpr);
     this.minDpr = Math.min(this.maxDpr, tier.minDpr);
     r.setPixelRatio(this.maxDpr);
-    this._minFrameMs = tier.fps ? 1000 / tier.fps - 2 : 0;
     this._gov = null;
     this._slowAt = undefined;
     const s = this.sun.shadow;
@@ -286,6 +285,17 @@ export class Stage {
     this.invalidateShadows();
     this._resize();
     if (this.idle) { this.idle = false; this.setActive(true); this._stopAfterFrame = true; this.idle = true; }
+  }
+
+  /**
+   * Cap the frame rate (e.g. 30 to keep a phone cool and save battery); 0 = no cap (the display's
+   * own rate). Independent of the quality tier.
+   */
+  setMaxFps(fps) {
+    fps = Number(fps) || 0;
+    this.maxFps = fps > 0 ? Math.max(1, fps) : 0;
+    this._minFrameMs = this.maxFps ? 1000 / this.maxFps - 2 : 0;
+    this._gov = null;
   }
 
   /** Called with the new tier name after setQuality changes it. Returns an unsubscribe function. */
@@ -313,8 +323,9 @@ export class Stage {
     this._gov = { start: t, last: t, frames: 0, sum: 0 };
     this.fps = Math.round(1000 / avg);
     const r = this.renderer, dpr = r.getPixelRatio();
-    const target = this._minFrameMs ? 1000 / 26 : 1000 / 48;   // slower than ~48 fps (26 when capped at 30)
-    const roomy = this._minFrameMs ? 0 : 1000 / 58;            // only grow back when solidly at 60
+    const cap = this.maxFps || 60;
+    const target = 1000 / (cap * 0.8);                          // well under the cap (48 fps at 60)
+    const roomy = this.maxFps ? 1000 / (cap * 0.95) : 1000 / 58; // only grow back when solidly at the cap
     if (avg > target) {
       if (dpr > this.minDpr + 0.01) {
         r.setPixelRatio(Math.max(this.minDpr, dpr * 0.8));

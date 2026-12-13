@@ -32,7 +32,7 @@ function brickIcon(type, hex) {
 const QUALITY_NAMES = { low: 'Performance', medium: 'Medium', high: 'High' };
 const QUALITY_DESC = {
   auto: (tier) => `Picked for this device (${QUALITY_NAMES[tier]}), lowers itself if it gets slow`,
-  low: () => 'Smoothest: no shadows, simpler bricks. For older phones',
+  low: () => 'Lightest: no shadows, simpler bricks. For older phones',
   medium: () => 'Soft shadows, lighter materials. Good for most phones',
   high: () => 'Full detail and glossy plastic. For desktops and fast phones',
 };
@@ -93,6 +93,10 @@ export function createUI(root, builder) {
         <button class="bb-btn bb-btn-danger" data-act="size-yes">Set anyway</button>
         <button class="bb-btn" data-act="size-no">Cancel</button>
       </div>
+      <label class="bb-setting">
+        <div><b>Limit to 30 fps</b><small>Choppier camera, but a cooler phone and longer battery</small></div>
+        <input type="checkbox" class="bb-switch" data-setting="fps30" />
+      </label>
       <label class="bb-setting">
         <div><b>Selection outline</b><small>Blue box around a selected brick and its stack</small></div>
         <input type="checkbox" class="bb-switch" data-setting="outline" />
@@ -268,6 +272,7 @@ export function createUI(root, builder) {
   }));
   builder.addEventListener('change', () => { if (!settings.hidden) showSizeNote(); });
   settings.querySelector('[data-setting="outline"]').addEventListener('change', (e) => builder.setOutline(e.target.checked));
+  settings.querySelector('[data-setting="fps30"]').addEventListener('change', (e) => builder.setMaxFps(e.target.checked ? 30 : 0));
   document.addEventListener('pointerdown', (e) => {
     if (!settings.hidden && !settings.contains(e.target) && !gear.contains(e.target)) toggleSettings(false);
   });
@@ -312,6 +317,7 @@ export function createUI(root, builder) {
     });
     root.querySelector('.bb-quality-desc').textContent = QUALITY_DESC[builder.quality]?.(builder.stage.quality) ?? '';
     root.querySelector('[data-setting="outline"]').checked = builder.showOutline;
+    root.querySelector('[data-setting="fps30"]').checked = builder.maxFps === 30;
     root.classList.toggle('bb-delete-mode', builder.tool === 'delete');
     root.classList.toggle('bb-has-pick', !!builder.picked);
     root.querySelector('.bb-hint').innerHTML = hint();

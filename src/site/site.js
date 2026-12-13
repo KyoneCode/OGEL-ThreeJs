@@ -87,6 +87,8 @@ const options = () => {
     zoom: f.zoom.value,
     loop: f.loop.checked,
     baseplate: f.baseplate.checked,
+    quality: f.quality.value,
+    fps30: f.fps30.checked,
   };
 };
 
@@ -99,6 +101,9 @@ const attrs = (o) => {
   if (o.zoom !== '1') out.push(`zoom="${o.zoom}"`);
   if (o.background !== 'studio') out.push(`background="${o.background}"`);
   if (!o.baseplate) out.push('baseplate="hide"');
+  // Always shown, so developers know the knob exists (auto is the default).
+  out.push(`quality="${o.quality}"`);
+  if (o.fps30) out.push('max-fps="30"');
   return out;
 };
 
@@ -124,6 +129,8 @@ function applyToHero() {
   hero.setAttribute('zoom', o.zoom);
   hero.toggleAttribute('loop', o.loop);
   if (o.baseplate) hero.removeAttribute('baseplate'); else hero.setAttribute('baseplate', 'hide');
+  hero.setAttribute('quality', o.quality);
+  if (o.fps30) hero.setAttribute('max-fps', '30'); else hero.removeAttribute('max-fps');
   if (hero.getAttribute('seed') !== o.seed) hero.setAttribute('seed', o.seed);
   $('.pg-stage').classList.toggle('checker', o.background === 'transparent');
   form.elements.orbitOut.value = o.orbit;

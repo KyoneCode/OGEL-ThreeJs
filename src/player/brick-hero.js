@@ -20,7 +20,8 @@ import { Stage } from '../core/stage.js';
  *   frame           "build" (default, zoom to the bricks) or "plate" (show the whole plate)
  *   background      "studio" (default, soft white room) or "transparent" (sits on your page)
  *   baseplate       "hide" to drop the green plate and show only the bricks
- *   quality         auto (default) | high | medium | low ("low" = performance: no shadows, 30 fps).
+ *   quality         auto (default) | high | medium | low ("low" = performance: no shadows, simpler bricks).
+ *   max-fps         cap the frame rate, e.g. 30 to save battery (default: no cap). Can change live.
  *                   Can be changed live, e.g. from a graphics setting on your site.
  *   interactive     let visitors drag to orbit / zoom (default off, so the page scrolls normally)
  *   allow-heavy     play seeds over the safety warning limits (big plates / brick counts)
@@ -72,7 +73,7 @@ function applyStyles(root) {
 }
 
 export class BrickHero extends HTMLElement {
-  static observedAttributes = ['seed', 'orbit', 'angle', 'zoom', 'frame', 'baseplate', 'loop', 'paused', 'quality'];
+  static observedAttributes = ['seed', 'orbit', 'angle', 'zoom', 'frame', 'baseplate', 'loop', 'paused', 'quality', 'max-fps'];
 
   constructor() {
     super();
@@ -117,6 +118,7 @@ export class BrickHero extends HTMLElement {
     else if (name === 'angle' || name === 'zoom') this._frameCamera();
     else if (name === 'orbit') this._applyCamera();
     else if (name === 'quality') this._stage.setQuality(value || 'auto');
+    else if (name === 'max-fps') this._stage.setMaxFps(value);
   }
 
   /* ------------------------------------------------------------ public API */
@@ -149,6 +151,7 @@ export class BrickHero extends HTMLElement {
       transparent: this.getAttribute('background') === 'transparent',
       controls: this.hasAttribute('interactive'),
       manualShadows: true,
+      maxFps: this.getAttribute('max-fps'),
     });
     if (this._stage.controls) this._stage.controls.enableDamping = true;
     this._group = new THREE.Group();
