@@ -4,6 +4,7 @@ import { normalizeBuild } from '../src/core/seed.js';
 
 export const C = { white: 0, lgrey: 1, dgrey: 2, black: 3, red: 4, orange: 5, yellow: 6, green: 7, blue: 8, tan: 9 };
 export const P = 1, B = 3; // plate / brick height in plates
+export const T = 'tile'; // a tile layer: plate height, smooth top (nothing can rest on it alone)
 
 export function canvas(size) {
   const layers = new Map(); // "y:h" -> Map("x,z" -> color)
@@ -20,7 +21,9 @@ export function canvas(size) {
     const bricks = [];
     let li = 0;
     for (const [key, cells] of [...layers].sort((a, b) => parseInt(a[0]) - parseInt(b[0]))) {
-      const [y, h] = key.split(':').map(Number);
+      const [ys, hs] = key.split(':');
+      const y = Number(ys), h = hs === T ? P : Number(hs);
+      const offset = hs === T ? 10 : h === P ? 5 : 0; // catalog: bricks 0-4, plates 5-9, tiles 10-14
       const done = new Set();
       const shapes = li++ % 2 ? ALT : SHAPES; // alternate for a staggered, bonded look
       const keys = [...cells.keys()].map((k) => k.split(',').map(Number)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
@@ -35,12 +38,15 @@ export function canvas(size) {
           }
           if (!fits) continue;
           for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) done.add(`${x + i},${z + j}`);
-          bricks.push({ t: h === P ? t + 5 : t, c, x, z, y, r });
+          bricks.push({ t: t + offset, c, x, z, y, r });
           break;
         }
       }
     }
-    return normalizeBuild({ size, bricks });
+    return normalizeBuild({ size, bricks: [...bricks, ...extra] });
   }
-  return { set, del, rect, ring, build };
+  // Parts placed as-is (ramps, or anything the layer tiler shouldn't touch): { t, c, x, z, y, r }.
+  const extra = [];
+  const part = (t, c, x, z, y, r = 0) => extra.push({ t, c, x, z, y, r });
+  return { set, del, rect, ring, part, build };
 }

@@ -2,12 +2,18 @@
 import { writeFileSync } from 'node:fs';
 import { encodeSeed, heavyBuildWarnings } from '../src/core/seed.js';
 import house from './modern-house.mjs';
+import cottage from './cottage.mjs';
+import { checkBuild } from './check.mjs';
 import rocket from './rocket.mjs';
 import robot from './robot.mjs';
 
 const out = {};
-for (const [name, build] of Object.entries({ house, rocket, robot })) {
+for (const [name, build] of Object.entries({ house, cottage, rocket, robot })) {
   if (heavyBuildWarnings(build).length) throw new Error(`${name} is too heavy`);
+  // New samples must be buildable by hand: no overlaps, every part on studs. (The older ones
+  // predate this check and still have a few floating or overlapping parts.)
+  const problems = name === 'cottage' ? checkBuild(build) : [];
+  if (problems.length) throw new Error(`${name}: ${problems.join('; ')}`);
   out[name] = await encodeSeed(build);
   console.log(`${name}: ${build.bricks.length} bricks, ${out[name].length} chars`);
 }
