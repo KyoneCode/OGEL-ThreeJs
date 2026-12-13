@@ -733,6 +733,26 @@ export class Builder extends EventTarget {
     for (const type of ['change', 'select', 'dragstart', 'dragend']) this.addEventListener(type, redraw);
     // Any change to the build: redraw the (static) shadows as well, whatever path made it.
     this.addEventListener('change', () => this.stage.invalidateShadows());
+    // Touch dead zone: a finger always wobbles a few pixels during a tap, and OrbitControls turned
+    // that into a small camera turn (plus a damping glide). Hold rotation until the finger has
+    // really moved, the same distance that separates a tap from a drag.
+    const controls = this.stage.controls;
+    if (controls) {
+      const speed = controls.rotateSpeed;
+      let touch = null;
+      const release = () => { controls.rotateSpeed = speed; touch = null; };
+      el.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse') return;
+        if (!e.isPrimary) { release(); return; } // second finger: pinch / two-finger gestures as usual
+        touch = { x: e.clientX, y: e.clientY };
+        controls.rotateSpeed = 0;
+      }, { capture: true });
+      window.addEventListener('pointermove', (e) => {
+        if (touch && e.isPrimary && Math.hypot(e.clientX - touch.x, e.clientY - touch.y) > CLICK_SLOP) release();
+      }, { capture: true });
+      window.addEventListener('pointerup', (e) => { if (e.isPrimary) release(); }, { capture: true });
+      window.addEventListener('pointercancel', release, { capture: true });
+    }
     // Capture phase so we run before OrbitControls and can stop it from orbiting.
     el.addEventListener('pointerdown', (e) => this._down(e), { capture: true });
     window.addEventListener('pointermove', (e) => this._move(e));
