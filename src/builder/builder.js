@@ -87,7 +87,8 @@ export class Builder extends EventTarget {
     this.size = stage.size ?? GRID_SIZE;      // baseplate is size x size studs
     this.selected = { t: 4, c: 4, r: 0 };   // palette selection: 2x4 red
     this.tool = 'build';                     // 'build' | 'delete'
-    this.controlMode = 'alpha';
+    this.controlMode = 'beta';               // default for new visitors; 'alpha' only if they pick it
+    this.modeChosen = false;                 // true once the person picks a mode in Settings
     this.cameraMode = false;                 // when on, pointer drags only move the camera
     this.showOutline = true;                 // blue outline around the selected brick + its stack
     this.picked = null;                      // the selected (floating) brick
@@ -231,6 +232,7 @@ export class Builder extends EventTarget {
   setControlMode(mode) {
     if (!CONTROL_MODES.includes(mode)) return;
     this.controlMode = mode;
+    this.modeChosen = true;
     this.unpick();
     this.ghost.visible = false;
     this._savePrefs();
@@ -1046,13 +1048,15 @@ export class Builder extends EventTarget {
   }
 
   _savePrefs() {
-    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ controlMode: this.controlMode, cameraMode: this.cameraMode, showOutline: this.showOutline, quality: this.quality, maxFps: this.maxFps })); } catch { /* ignore */ }
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ ...(this.modeChosen && { controlMode: this.controlMode, modeChosen: true }), cameraMode: this.cameraMode, showOutline: this.showOutline, quality: this.quality, maxFps: this.maxFps })); } catch { /* ignore */ }
   }
 
   _loadPrefs() {
     try {
       const p = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
-      if (CONTROL_MODES.includes(p.controlMode)) this.controlMode = p.controlMode;
+      // Older versions saved controlMode with every setting, so a stored 'alpha' often was never picked.
+      // Only honour it when the person chose it themselves (modeChosen); otherwise start in beta.
+      if (p.modeChosen && CONTROL_MODES.includes(p.controlMode)) { this.controlMode = p.controlMode; this.modeChosen = true; }
       this.cameraMode = !!p.cameraMode;
       if (p.showOutline === false) this.showOutline = false;
       this.quality = QUALITY_OPTIONS.includes(p.quality) ? p.quality : 'auto';

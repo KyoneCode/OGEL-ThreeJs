@@ -68,7 +68,7 @@ types are included.
 
 ## Controls
 
-The **Build** panel (left, or bottom on phones) holds bricks, plates, tiles, ramps and colors. **Tiles** are flat plates with a smooth top and **ramps** are sloped wedges (shallow or steep; Rotate turns which way they face). Neither has studs: a part can lean on or overhang them, but it needs at least one stud under it, so nothing can rest on tiles or ramps alone. They sit on studs like any brick. The **Controls** bar (top) holds Settings, camera mode and the editing tools. **Settings** (gear) holds the control mode (Alpha / Beta), the **baseplate size** (default 20×20, no upper limit; it can't shrink below what your build needs, and big plates can get slow) and the selection outline switch. Your choices are remembered.
+The **Build** panel (left, or bottom on phones) holds bricks, plates, tiles, ramps and colors. **Tiles** are flat plates with a smooth top and **ramps** are sloped wedges (shallow or steep; Rotate turns which way they face). Neither has studs: a part can lean on or overhang them, but it needs at least one stud under it, so nothing can rest on tiles or ramps alone. They sit on studs like any brick. The **Controls** bar (top) holds Settings, camera mode and the editing tools. **Settings** (gear) holds the control mode (Beta by default, or Alpha; your pick is remembered), the **baseplate size** (default 20×20, no upper limit; it can't shrink below what your build needs, and big plates can get slow) and the selection outline switch. Your choices are remembered.
 
 ### Control modes
 
